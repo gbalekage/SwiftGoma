@@ -60,6 +60,8 @@ export const env = Object.freeze({
   CORS_ORIGINS: readList("CORS_ORIGINS"),
   SENTRY_DSN: readString("SENTRY_DSN", ""),
   REDIS_URL: readString("REDIS_URL"),
+  DATABASE_URL: readString("DATABASE_URL"),
+  DATABASE_POOL_MAX: readInt("DATABASE_POOL_MAX", 10),
 });
 
 if (errors.length > 0) {

@@ -1,0 +1,22 @@
+generator client {
+    provider            = "prisma-client"
+    output              = "../src/generated/prisma"
+    moduleFormat        = "esm"
+    runtime             = "nodejs"
+    importFileExtension = "ts"
+}
+
+datasource db {
+    provider = "postgresql"
+}
+
+model Category {
+    id        String   @id @default(uuid()) @db.Uuid
+    name      String   @unique
+    slug      String   @unique
+    isActive  Boolean  @default(true) @map("is_active")
+    createdAt DateTime @default(now()) @map("created_at")
+    updatedAt DateTime @updatedAt @map("updated_at")
+
+    @@map("categories")
+}
