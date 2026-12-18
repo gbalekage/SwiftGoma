@@ -1,0 +1,25 @@
+name: Main source branch
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, edited]
+
+permissions: {}
+
+jobs:
+  check:
+    name: Source branch is dev-staging
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only dev-staging from this repo may merge into main
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          THIS_REPO: ${{ github.repository }}
+        run: |
+          if [ "$HEAD_REF" != "dev-staging" ] || [ "$HEAD_REPO" != "$THIS_REPO" ]; then
+            echo "::error::Pull requests into main must come from dev-staging in $THIS_REPO (got '$HEAD_REPO:$HEAD_REF')."
+            exit 1
+          fi
+          echo "OK: $HEAD_REF -> main"
