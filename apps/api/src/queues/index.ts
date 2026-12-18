@@ -1,9 +1,11 @@
 import { Queue, type DefaultJobOptions } from "bullmq";
+import type { EmailJob } from "../emails/index.ts";
 import { logger } from "../lib/logger.ts";
 import { closeRedisConnection, createRedisConnection } from "../lib/redis.ts";
 
 export interface QueuePayloads {
   system: { sentAt: string };
+  email: EmailJob;
 }
 
 export type QueueName = keyof QueuePayloads;
