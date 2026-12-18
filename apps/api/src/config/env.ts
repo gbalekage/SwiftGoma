@@ -59,6 +59,7 @@ export const env = Object.freeze({
   TRUST_PROXY: readInt("TRUST_PROXY", 0),
   CORS_ORIGINS: readList("CORS_ORIGINS"),
   SENTRY_DSN: readString("SENTRY_DSN", ""),
+  REDIS_URL: readString("REDIS_URL"),
 });
 
 if (errors.length > 0) {
