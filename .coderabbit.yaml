@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+language: fr-FR
+reviews:
+  profile: chill
+  review_progress: true # reports the "CodeRabbit" check run on GitHub
+  commit_status: true
+  fail_commit_status: false
+  auto_review:
+    enabled: true
+    base_branches:
+      - "^main$"
+      - "^dev-staging$"
+      - "^dev-development$"
