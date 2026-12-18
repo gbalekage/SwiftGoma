@@ -10,6 +10,7 @@ node_modules/
 
 # Build output
 dist/
+apps/api/src/generated/
 build/
 out/
 .next/

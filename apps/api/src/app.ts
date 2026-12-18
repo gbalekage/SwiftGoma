@@ -2,6 +2,8 @@ import compression from "compression";
 import express, { type Express, type Request, type Response } from "express";
 import helmet from "helmet";
 import { env } from "./config/env.ts";
+import { checkDatabase } from "./lib/prisma.ts";
+import { redis } from "./lib/redis.ts";
 import { corsMiddleware } from "./middlewares/cors.ts";
 import { errorHandler } from "./middlewares/error-handler.ts";
 import { httpLogger } from "./middlewares/http-logger.ts";
@@ -25,6 +27,28 @@ app.use(express.json({ limit: "1mb" }));
 
 app.get("/health", (_req: Request, res: Response) => {
   res.json({ status: "ok" });
+});
+
+app.get("/ready", async (_req: Request, res: Response) => {
+  const [redisOk, databaseOk] = await Promise.all([
+    redis.status === "ready"
+      ? redis.ping().then(
+          () => true,
+          () => false,
+        )
+      : Promise.resolve(false),
+    checkDatabase().then(
+      () => true,
+      () => false,
+    ),
+  ]);
+
+  const ok = redisOk && databaseOk;
+  res.status(ok ? 200 : 503).json({
+    status: ok ? "ok" : "unavailable",
+    redis: redisOk ? "up" : "down",
+    database: databaseOk ? "up" : "down",
+  });
 });
 
 app.use("/api", apiRateLimit);

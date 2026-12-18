@@ -1,0 +1,52 @@
+import { logger } from "./lib/logger.ts";
+import {
+  closeRedisConnection,
+  createRedisConnection,
+  waitForRedis,
+} from "./lib/redis.ts";
+import { closeQueues } from "./queues/index.ts";
+import { startWorkers } from "./worlers/index.ts";
+
+process.on("unhandledRejection", (reason) => {
+  logger.error({ err: reason }, "Unhandled rejection");
+});
+
+process.on("uncaughtException", (err) => {
+  logger.fatal({ err }, "Uncaught exception");
+  process.exit(1);
+});
+
+const workerConnection = createRedisConnection("worker", {
+  maxRetriesPerRequest: null,
+});
+
+try {
+  await waitForRedis(workerConnection);
+} catch (err) {
+  logger.fatal({ err }, "Could not connect to Redis");
+  process.exit(1);
+}
+
+const workers = startWorkers(workerConnection);
+logger.info(
+  `Worker process started (${workers.map((w) => w.name).join(", ")})`,
+);
+
+let shuttingDown = false;
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.on(signal, async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
+    logger.info(`${signal} received, waiting for active jobs to finish`);
+    try {
+      await Promise.all(workers.map((worker) => worker.close()));
+      await closeQueues();
+      await closeRedisConnection(workerConnection);
+      process.exit(0);
+    } catch (err) {
+      logger.error({ err }, "Error during worker shutdown");
+      process.exit(1);
+    }
+  });
+}
