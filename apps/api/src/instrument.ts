@@ -7,7 +7,7 @@ if (env.SENTRY_DSN) {
     environment: env.NODE_ENV,
     tracesSampleRate: isProduction ? 0.1 : 1.0,
     integrations: [
-      Sentry.consoleLoggingIntegration({ levels: ["warn", "error"] }),
+      Sentry.pinoIntegration({ log: { levels: ["warn", "error"] } }),
     ],
     dataCollection: {
       userInfo: false,
