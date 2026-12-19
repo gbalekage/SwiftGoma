@@ -69,7 +69,20 @@ export const env = Object.freeze({
   SMTP_PASS: readString("SMTP_PASS", isProductionEnv ? undefined : ""),
   EMAIL_FROM: readString("EMAIL_FROM", "SwiftGoma <no-reply@swiftgoma.com>"),
   EMAIL_REPLY_TO: readString("EMAIL_REPLY_TO", ""),
+  INFOBIP_BASE_URL: readString(
+    "INFOBIP_BASE_URL",
+    isProductionEnv ? undefined : "",
+  ),
+  INFOBIP_API_KEY: readString(
+    "INFOBIP_API_KEY",
+    isProductionEnv ? undefined : "",
+  ),
+  SMS_SENDER: readString("SMS_SENDER", "SwiftGoma"),
 });
+
+if (env.INFOBIP_BASE_URL && !env.INFOBIP_API_KEY) {
+  errors.push("INFOBIP_API_KEY is required when INFOBIP_BASE_URL is set");
+}
 
 if (errors.length > 0) {
   throw new Error(`Invalid environment variables:\n- ${errors.join("\n- ")}`);
