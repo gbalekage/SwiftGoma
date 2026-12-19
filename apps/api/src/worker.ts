@@ -1,4 +1,5 @@
 import { logger } from "./lib/logger.ts";
+import { closeMailer, verifyMailer } from "./lib/mailer.ts";
 import {
   closeRedisConnection,
   createRedisConnection,
@@ -27,6 +28,8 @@ try {
   process.exit(1);
 }
 
+await verifyMailer();
+
 const workers = startWorkers(workerConnection);
 logger.info(
   `Worker process started (${workers.map((w) => w.name).join(", ")})`,
@@ -42,6 +45,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     try {
       await Promise.all(workers.map((worker) => worker.close()));
       await closeQueues();
+      closeMailer();
       await closeRedisConnection(workerConnection);
       process.exit(0);
     } catch (err) {

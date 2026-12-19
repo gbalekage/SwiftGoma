@@ -1,6 +1,7 @@
 import { app } from "./app.ts";
 import { env } from "./config/env.ts";
 import { logger } from "./lib/logger.ts";
+import { closeMailer } from "./lib/mailer.ts";
 import { checkDatabase, closeDatabase } from "./lib/prisma.ts";
 import { closeRedis, connectRedis, waitForRedis } from "./lib/redis.ts";
 import { closeQueues, producerConnection } from "./queues/index.ts";
@@ -36,6 +37,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     logger.info(`${signal} received, shutting down`);
     server.close(async () => {
       await closeQueues();
+      closeMailer();
       await Promise.all([closeRedis(), closeDatabase()]);
       process.exit(0);
     });
