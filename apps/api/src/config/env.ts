@@ -10,6 +10,7 @@ const LOG_LEVELS = [
 ] as const;
 
 const errors: string[] = [];
+const isProductionEnv = process.env.NODE_ENV?.trim() === "production";
 
 function readString(name: string, fallback?: string): string {
   const value = process.env[name]?.trim();
@@ -62,7 +63,26 @@ export const env = Object.freeze({
   REDIS_URL: readString("REDIS_URL"),
   DATABASE_URL: readString("DATABASE_URL"),
   DATABASE_POOL_MAX: readInt("DATABASE_POOL_MAX", 10),
+  SMTP_HOST: readString("SMTP_HOST", isProductionEnv ? undefined : ""),
+  SMTP_PORT: readInt("SMTP_PORT", 465),
+  SMTP_USER: readString("SMTP_USER", isProductionEnv ? undefined : ""),
+  SMTP_PASS: readString("SMTP_PASS", isProductionEnv ? undefined : ""),
+  EMAIL_FROM: readString("EMAIL_FROM", "SwiftGoma <no-reply@swiftgoma.com>"),
+  EMAIL_REPLY_TO: readString("EMAIL_REPLY_TO", ""),
+  INFOBIP_BASE_URL: readString(
+    "INFOBIP_BASE_URL",
+    isProductionEnv ? undefined : "",
+  ),
+  INFOBIP_API_KEY: readString(
+    "INFOBIP_API_KEY",
+    isProductionEnv ? undefined : "",
+  ),
+  SMS_SENDER: readString("SMS_SENDER", "SwiftGoma"),
 });
+
+if (env.INFOBIP_BASE_URL && !env.INFOBIP_API_KEY) {
+  errors.push("INFOBIP_API_KEY is required when INFOBIP_BASE_URL is set");
+}
 
 if (errors.length > 0) {
   throw new Error(`Invalid environment variables:\n- ${errors.join("\n- ")}`);

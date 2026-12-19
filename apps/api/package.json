@@ -15,9 +15,8 @@
     "start:worker": "node --env-file-if-exists=.env --enable-source-maps --import ./dist/instrument.js dist/worker.js",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev && prisma generate",
-    "db:deploy": "prisma migrate deploy",
-    "db:migrate": "prisma migrate dev"
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
@@ -30,6 +29,7 @@
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
     "ioredis": "^6.2.0",
+    "nodemailer": "^10.6.7",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
     "rate-limit-redis": "^6.0.2"
