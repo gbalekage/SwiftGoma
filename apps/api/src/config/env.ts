@@ -78,10 +78,31 @@ export const env = Object.freeze({
     isProductionEnv ? undefined : "",
   ),
   SMS_SENDER: readString("SMS_SENDER", "SwiftGoma"),
+  AUTH_HMAC_SECRET: readString("AUTH_HMAC_SECRET"),
+  WEB_SELLER_ORIGINS: readList("WEB_SELLER_ORIGINS"),
+  WEB_ADMIN_ORIGINS: readList("WEB_ADMIN_ORIGINS"),
+  AUTH_ENCRYPTION_KEY: readString("AUTH_ENCRYPTION_KEY"),
 });
 
 if (env.INFOBIP_BASE_URL && !env.INFOBIP_API_KEY) {
   errors.push("INFOBIP_API_KEY is required when INFOBIP_BASE_URL is set");
+}
+
+if (env.AUTH_HMAC_SECRET && env.AUTH_HMAC_SECRET.length < 32) {
+  errors.push("AUTH_HMAC_SECRET must be at least 32 characters");
+}
+
+if (
+  env.AUTH_ENCRYPTION_KEY &&
+  Buffer.from(env.AUTH_ENCRYPTION_KEY, "base64url").length !== 32
+) {
+  errors.push("AUTH_ENCRYPTION_KEY must be 32 bytes encoded in base64url");
+}
+
+for (const origin of [...env.WEB_SELLER_ORIGINS, ...env.WEB_ADMIN_ORIGINS]) {
+  if (!env.CORS_ORIGINS.includes(origin)) {
+    errors.push(`Web origin ${origin} must also be listed in CORS_ORIGINS`);
+  }
 }
 
 if (errors.length > 0) {

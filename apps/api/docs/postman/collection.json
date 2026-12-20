@@ -1,0 +1,251 @@
+{
+  "info": {
+    "_postman_id": "6f1c2a8e-3b7d-4c51-9a0e-2d4f8b1c7e01",
+    "name": "SwiftGoma API",
+    "description": "SwiftGoma API (apps/api).\n\nUse with the \"SwiftGoma - Local\" environment.\n\nSign-up flow (mobile client, buyer role):\n1. Auth > Sign-up > Start sign-up: sends a 6-digit code by email.\n2. Put the code in the `otpCode` environment variable.\n3. Auth > Sign-up > Verify sign-up: creates the account and saves `sessionToken` and `deviceKey`.\n\nRequests without an Origin header are treated as the mobile client. Limits: 60 s between codes for the same email, and 6 code requests per email per hour.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "System",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Liveness check. Always 200 while the process is running."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Status ok\", () => pm.expect(pm.response.json().status).to.eql(\"ok\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ready",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ready",
+              "host": ["{{baseUrl}}"],
+              "path": ["ready"]
+            },
+            "description": "Readiness check: Redis and PostgreSQL. 200 when both are up, 503 otherwise."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Redis and database are up\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.redis).to.eql(\"up\");",
+                  "  pm.expect(body.database).to.eql(\"up\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API v1 version",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Version v1\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().version).to.eql(\"v1\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Sign-up",
+          "item": [
+            {
+              "name": "Start sign-up",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{email}}\",\n  \"name\": \"{{name}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sign-up",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sign-up"]
+                },
+                "description": "Sends a 6-digit code to `email`. Always answers 202 (it does not reveal whether the email already has an account). If the account exists and can use the mobile app, a sign-in code is sent instead.\n\nBody:\n- `email`: required, max 254\n- `name`: required, 2-80 letters, spaces, apostrophes, dots or hyphens\n\nErrors: 400 VALIDATION_ERROR, 403 SIGN_UP_NOT_ALLOWED (web origin), 403 ORIGIN_NOT_ALLOWED, 429 OTP_COOLDOWN, 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 202\", () => pm.response.to.have.status(202));",
+                      "pm.test(\"Returns expiry and resend delay\", () => {",
+                      "  const body = pm.response.json();",
+                      "  pm.expect(body.expiresInMinutes).to.be.a(\"number\");",
+                      "  pm.expect(body.resendAfterSeconds).to.be.a(\"number\");",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Resend sign-up code",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{email}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sign-up/resend",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sign-up", "resend"]
+                },
+                "description": "Sends a new code (the previous one stops working). Wait 60 s after the last code or you get 429 OTP_COOLDOWN with `details.retryAfterSeconds`."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 202\", () => pm.response.to.have.status(202));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Verify sign-up",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{email}}\",\n  \"code\": \"{{otpCode}}\",\n  \"device\": {\n    \"platform\": \"{{devicePlatform}}\",\n    \"key\": \"{{deviceKey}}\",\n    \"name\": \"{{deviceName}}\"\n  }\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sign-up/verify",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sign-up", "verify"]
+                },
+                "description": "Checks the code, creates the buyer account (201) or signs in the existing one (200), and opens a mobile bearer session.\n\nBody:\n- `email`, `code` (6 digits)\n- `device.platform`: `ios` or `android`\n- `device.key`: optional. Leave empty on first use; the response then returns a new `deviceKey` to send next time.\n- `device.name`: optional, max 100\n\nThe test script saves `session.token` to `sessionToken` and `deviceKey` to `deviceKey`.\n\nErrors: 400 VALIDATION_ERROR, 400 INVALID_OTP (`details.reason`: invalid | expired | locked, `details.attemptsLeft`), 403 ROLE_NOT_ALLOWED_ON_CLIENT, 409 TWO_FACTOR_SIGN_IN_REQUIRED, 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "",
+                      "const body = pm.response.json();",
+                      "",
+                      "pm.test(\"Authenticated with a session token\", () => {",
+                      "  pm.expect(body.status).to.eql(\"authenticated\");",
+                      "  pm.expect(body.session.token).to.match(/^swg_/);",
+                      "  pm.expect(body.user.email).to.eql(pm.environment.get(\"email\").trim().toLowerCase());",
+                      "});",
+                      "",
+                      "if (body.session && body.session.token) {",
+                      "  pm.environment.set(\"sessionToken\", body.session.token);",
+                      "}",
+                      "if (body.deviceKey) {",
+                      "  pm.environment.set(\"deviceKey\", body.deviceKey);",
+                      "}",
+                      "pm.environment.set(\"otpCode\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Start sign-up from seller web (refused)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Origin", "value": "{{sellerOrigin}}" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{email}}\",\n  \"name\": \"{{name}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sign-up",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sign-up"]
+                },
+                "description": "Self sign-up is mobile only. With an Origin from WEB_SELLER_ORIGINS the API answers 403 SIGN_UP_NOT_ALLOWED. `sellerOrigin` must be listed in both WEB_SELLER_ORIGINS and CORS_ORIGINS."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 403\", () => pm.response.to.have.status(403));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

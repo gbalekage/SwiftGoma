@@ -1,0 +1,164 @@
+import type { OtpPurpose as EmailOtpPurpose } from "../../emails/send-otp.ts";
+import type {
+  AuthMethod,
+  SessionKind,
+  UserRole,
+  UserStatus,
+} from "../../generated/prisma/enums.ts";
+import type { SmsOtpPurpose } from "../../sms/otp.ts";
+
+export {
+  AuthMethod,
+  DeviceApprovalStatus,
+  DevicePlatform,
+  DeviceStatus,
+  DeviceTrustMethod,
+  OAuthProvider,
+  PasskeyDeviceType,
+  RiderInvitationStatus,
+  SensitiveAction,
+  SessionKind,
+  ShopMemberRole,
+  ShopRiderStatus,
+} from "../../generated/prisma/enums.ts";
+
+export type {
+  AuthEvent,
+  Device,
+  DeviceApprovalRequest,
+  OAuthAccount,
+  Passkey,
+  RecoveryCode,
+  RiderInvitation,
+  SensitiveActionConfirmation,
+  Session,
+  TotpSecret,
+} from "../../generated/prisma/client.ts";
+
+export type { EmailOtpPurpose, SmsOtpPurpose };
+
+export type OtpTarget =
+  | { channel: "email"; purpose: EmailOtpPurpose }
+  | { channel: "sms"; purpose: SmsOtpPurpose };
+
+export type OtpChannel = OtpTarget["channel"];
+
+export type AuthClient = "seller" | "admin" | "mobile";
+
+export type OtpIntent = "sign-up";
+
+export type PasskeyTransport =
+  | "ble"
+  | "hybrid"
+  | "internal"
+  | "nfc"
+  | "smart-card"
+  | "usb";
+
+export type WebAuthnCeremony = "registration" | "authentication";
+
+export type SecondFactor = "totp" | "device_approval" | "recovery_code";
+
+export type AuthEventType =
+  | "account.created"
+  | "account.suspended"
+  | "account.reactivated"
+  | "account.deleted"
+  | "login.succeeded"
+  | "login.failed"
+  | "session.logout"
+  | "otp.sent"
+  | "otp.failed"
+  | "otp.locked"
+  | "email.verified"
+  | "phone.verified"
+  | "password.changed"
+  | "password.reset_requested"
+  | "password.reset_completed"
+  | "passkey.registered"
+  | "passkey.removed"
+  | "oauth.linked"
+  | "oauth.unlinked"
+  | "two_factor.enabled"
+  | "two_factor.disabled"
+  | "two_factor.succeeded"
+  | "two_factor.failed"
+  | "recovery_codes.generated"
+  | "recovery_code.used"
+  | "device.created"
+  | "device.trusted"
+  | "device.revoked"
+  | "device_approval.requested"
+  | "device_approval.approved"
+  | "device_approval.denied"
+  | "device_approval.expired"
+  | "session.revoked"
+  | "sensitive_action.confirmed"
+  | "sensitive_action.failed"
+  | "rider_invitation.created"
+  | "rider_invitation.used"
+  | "rider_invitation.revoked";
+
+export type SessionRevokeReason =
+  | "logout"
+  | "logout_all"
+  | "password_changed"
+  | "device_revoked"
+  | "two_factor_reset"
+  | "account_suspended"
+  | "account_deleted"
+  | "admin";
+
+// ─── Redis payloads ───
+
+export interface OtpRecord {
+  codeHash: string;
+  attempts: number;
+  userId?: string;
+  referenceId?: string;
+  intent?: OtpIntent;
+  createdAt: number;
+}
+
+export type OtpRecordHash = { [K in keyof OtpRecord]: string };
+
+export interface WebAuthnChallengeRecord {
+  ceremony: WebAuthnCeremony;
+  challenge: string;
+  userId: string | null;
+  createdAt: number;
+}
+
+export interface PendingTwoFactorRecord {
+  userId: string;
+  deviceId: string;
+  sessionKind: SessionKind;
+  primaryMethod: AuthMethod;
+  allowedFactors: readonly SecondFactor[];
+  approvalRequestId: string | null;
+  ip: string | null;
+  userAgent: string | null;
+  createdAt: number;
+}
+
+export interface CachedSession {
+  sessionId: string;
+  userId: string;
+  deviceId: string;
+  role: UserRole;
+  userStatus: UserStatus;
+  kind: SessionKind;
+  twoFactorVerifiedAt: number | null;
+  expiresAt: number;
+  absoluteExpiresAt: number;
+}
+
+export interface AuthContext {
+  userId: string;
+  role: UserRole;
+  sessionId: string;
+  deviceId: string;
+  kind: SessionKind;
+  client: AuthClient;
+  twoFactorSatisfied: boolean;
+}
