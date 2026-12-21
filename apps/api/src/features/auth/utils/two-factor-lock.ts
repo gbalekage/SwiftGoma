@@ -26,7 +26,7 @@ export interface TwoFactorFailureResult {
 
 export async function assertNotLocked(userId: string): Promise<void> {
   const ttl = await redis.ttl(authRedisKeys.twoFactorLock(userId));
-  if (ttl === -1) return;
+  if (ttl === -2) return;
   throw twoFactorLocked(ttl > 0 ? ttl : TWO_FACTOR_POLICY.userLockSeconds);
 }
 
