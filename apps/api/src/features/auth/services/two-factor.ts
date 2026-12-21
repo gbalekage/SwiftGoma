@@ -48,7 +48,6 @@ import {
 } from "../utils/totp.ts";
 import {
   invalidTwoFactorCode,
-  reauthRequired,
   twoFactorAlreadyEnabled,
   twoFactorClientMismatch,
   twoFactorFactorNotAllowed,
@@ -59,6 +58,7 @@ import {
   twoFactorSetupExpired,
   twoFactorSetupNotStarted,
 } from "../utils/two-factor-errors.ts";
+import { assertRecentAuth } from "../utils/recent-auth.ts";
 import {
   assertNotLocked,
   clearFailures,
@@ -116,13 +116,6 @@ function sessionKindFor(ctx: AuthRequestContext): SessionKind {
   return ctx.client === "mobile"
     ? SessionKind.mobile_bearer
     : SessionKind.web_cookie;
-}
-
-function assertFreshSession(auth: AuthContext): void {
-  const ageMs = Date.now() - auth.sessionCreatedAt;
-  if (!(ageMs <= TWO_FACTOR_POLICY.freshSessionSeconds * 1000)) {
-    throw reauthRequired();
-  }
 }
 
 function codeMethod(code: string): TwoFactorCodeMethod {
@@ -258,7 +251,7 @@ export async function startTotpSetup(
   });
   if (!user) throw sessionInvalid();
   if (user.twoFactorEnabled) throw twoFactorAlreadyEnabled();
-  assertFreshSession(auth);
+  await assertRecentAuth(auth);
 
   const secret = generateTotpSecret();
   const encrypted = encryptSecret(secret);

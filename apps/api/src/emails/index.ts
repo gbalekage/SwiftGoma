@@ -8,6 +8,9 @@ import { recoveryCodeUsedEmail } from "./templates/recovery-code-used.ts";
 import { twoFactorDisabledEmail } from "./templates/two-factor-disabled.ts";
 import { twoFactorEnabledEmail } from "./templates/two-factor-enabled.ts";
 import { twoFactorLockedEmail } from "./templates/two-factor-locked.ts";
+import { passkeyAddedEmail } from "./templates/passkey-added.ts";
+import { passkeyCounterAlertEmail } from "./templates/passkey-counter-alert.ts";
+import { passkeyRemovedEmail } from "./templates/passkey-removed.ts";
 
 const templates = {
   "new-sign-in": newSignInEmail,
@@ -19,6 +22,9 @@ const templates = {
   "admin-welcome": adminWelcomeEmail,
   "oauth-linked": oauthLinkedEmail,
   "oauth-unlinked": oauthUnlinkedEmail,
+  "passkey-added": passkeyAddedEmail,
+  "passkey-removed": passkeyRemovedEmail,
+  "passkey-counter-alert": passkeyCounterAlertEmail,
 };
 
 export type EmailTemplateName = keyof typeof templates;

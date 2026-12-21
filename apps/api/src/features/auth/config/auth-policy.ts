@@ -112,3 +112,15 @@ export const RECOVERY_CODE_COUNT = 10;
 export const TWO_FACTOR_PENDING_MAX_ATTEMPTS = 5;
 export const DEVICE_APPROVAL_TTL_SECONDS = 5 * 60;
 export const RIDER_INVITATION_TTL_SECONDS = 7 * 24 * 60 * 60;
+
+export const PASSKEY_POLICY = {
+  maxPerUser: 10,
+  challengeTtlSeconds: 300,
+  reauthChallengeTtlSeconds: 120,
+  nameMaxLength: 50,
+  rpName: "SwiftGoma",
+} as const;
+
+export const REAUTH_POLICY = {
+  windowSeconds: 300,
+} as const;

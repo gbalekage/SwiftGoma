@@ -181,9 +181,12 @@ export async function completePrimarySignIn(params: {
   method: AuthMethod;
   device: SignInDevice;
   ctx: AuthRequestContext;
+  secondFactorSatisfied?: boolean;
 }): Promise<SignInResult> {
   const { user, method, device, ctx } = params;
   const kind = sessionKindFor(ctx);
+  const secondFactorDone =
+    params.secondFactorSatisfied === true && user.twoFactorEnabled;
 
   const { device: resolved, newKey } = await resolveDevice({
     userId: user.id,
@@ -193,7 +196,7 @@ export async function completePrimarySignIn(params: {
     userAgent: ctx.userAgent,
   });
 
-  if (user.twoFactorEnabled && user.twoFactorMethod) {
+  if (!secondFactorDone && user.twoFactorEnabled && user.twoFactorMethod) {
     const factors = secondFactorFor(user.twoFactorMethod);
     const pending = await createPendingTwoFactor({
       userId: user.id,
@@ -221,7 +224,7 @@ export async function completePrimarySignIn(params: {
     deviceId: resolved.id,
     kind,
     authMethod: method,
-    twoFactorVerified: false,
+    twoFactorVerified: secondFactorDone,
     ip: ctx.ip,
     userAgent: ctx.userAgent,
   });
@@ -239,6 +242,7 @@ export async function completePrimarySignIn(params: {
       flow: "sign-in",
       client: ctx.client,
       newDevice: newKey !== null,
+      ...(secondFactorDone ? { secondFactor: method } : {}),
     },
   });
 
@@ -250,7 +254,9 @@ export async function completePrimarySignIn(params: {
     user: { ...user, lastLoginAt },
     session,
     twoFactorSetupRequired:
-      TWO_FACTOR_REQUIRED_ROLES.has(user.role) && !user.twoFactorEnabled,
+      !secondFactorDone &&
+      TWO_FACTOR_REQUIRED_ROLES.has(user.role) &&
+      !user.twoFactorEnabled,
     deviceKey: newKey,
   };
 }

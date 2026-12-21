@@ -1,6 +1,7 @@
 import type { OtpPurpose as EmailOtpPurpose } from "../../emails/send-otp.ts";
 import type {
   AuthMethod,
+  SensitiveAction,
   SessionKind,
   UserRole,
   UserStatus,
@@ -55,7 +56,9 @@ export type PasskeyTransport =
   | "smart-card"
   | "usb";
 
-export type WebAuthnCeremony = "registration" | "authentication";
+export type WebAuthnCeremony = "registration" | "authentication" | "reauth";
+
+export type WebAuthnPurpose = "reauth" | "confirm";
 
 export type SecondFactor = "totp" | "device_approval" | "recovery_code";
 
@@ -77,6 +80,9 @@ export type AuthEventType =
   | "password.reset_completed"
   | "passkey.registered"
   | "passkey.removed"
+  | "passkey.renamed"
+  | "passkey.counter_error"
+  | "reauth.succeeded"
   | "oauth.linked"
   | "oauth.unlinked"
   | "two_factor.setup_started"
@@ -131,6 +137,10 @@ export interface WebAuthnChallengeRecord {
   ceremony: WebAuthnCeremony;
   challenge: string;
   userId: string | null;
+  sessionId: string | null;
+  purpose: WebAuthnPurpose | null;
+  action: SensitiveAction | null;
+  referenceId: string | null;
   createdAt: number;
 }
 

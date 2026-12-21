@@ -28,8 +28,19 @@ export const twoFactorSetupExpired = () =>
     "Two-factor setup has expired, please start again",
   );
 
-export const reauthRequired = () =>
-  new AppError(403, "REAUTH_REQUIRED", "Please sign in again to continue");
+export type ReauthMethod = "passkey" | "sign_in_again";
+
+export const reauthRequired = (
+  methods: readonly ReauthMethod[] = ["sign_in_again"],
+) =>
+  new AppError(
+    403,
+    "REAUTH_REQUIRED",
+    "Please confirm your identity to continue",
+    {
+      details: { methods },
+    },
+  );
 
 export const invalidTwoFactorCode = (attemptsLeft?: number) =>
   new AppError(

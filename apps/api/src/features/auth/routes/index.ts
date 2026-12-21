@@ -34,6 +34,17 @@ import {
   verifyTotpHandler,
 } from "../controllers/two-factor.ts";
 import { requireAuth } from "../middlewares/require-auth.ts";
+import {
+  deletePasskeyHandler,
+  listPasskeysHandler,
+  passkeyReauthOptionsHandler,
+  passkeyReauthVerifyHandler,
+  passkeyRegisterOptionsHandler,
+  passkeyRegisterVerifyHandler,
+  passkeySignInOptionsHandler,
+  passkeySignInVerifyHandler,
+  renamePasskeyHandler,
+} from "../controllers/passkeys.ts";
 
 export const authRouter: Router = Router();
 
@@ -124,4 +135,49 @@ authRouter.delete(
   requireAuth(),
   twoFactorUserLimit,
   unlinkProviderHandler,
+);
+
+// ─── Passkeys (fixed paths before /passkeys/:id) ───
+
+authRouter.post(
+  "/passkeys/register/options",
+  requireAuth(),
+  twoFactorUserLimit,
+  passkeyRegisterOptionsHandler,
+);
+authRouter.post(
+  "/passkeys/register/verify",
+  requireAuth(),
+  twoFactorUserLimit,
+  passkeyRegisterVerifyHandler,
+);
+authRouter.post(
+  "/passkeys/sign-in/options",
+  otpSendIpLimit,
+  passkeySignInOptionsHandler,
+);
+authRouter.post(
+  "/passkeys/sign-in/verify",
+  loginIpLimit,
+  passkeySignInVerifyHandler,
+);
+authRouter.post(
+  "/passkeys/reauth/options",
+  requireAuth(),
+  twoFactorUserLimit,
+  passkeyReauthOptionsHandler,
+);
+authRouter.post(
+  "/passkeys/reauth/verify",
+  requireAuth(),
+  twoFactorUserLimit,
+  passkeyReauthVerifyHandler,
+);
+authRouter.get("/passkeys", requireAuth(), listPasskeysHandler);
+authRouter.patch("/passkeys/:id", requireAuth(), renamePasskeyHandler);
+authRouter.delete(
+  "/passkeys/:id",
+  requireAuth(),
+  twoFactorUserLimit,
+  deletePasskeyHandler,
 );

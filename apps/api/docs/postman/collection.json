@@ -787,6 +787,535 @@
               ]
             }
           ]
+        },
+        {
+          "name": "Google et Apple",
+          "description": "Sign in with Google or Apple. The mobile app gets the identity token from the Google or Apple SDK; Postman cannot, so paste it by hand.\n\n1. Get a nonce: the script saves it in `oauthNonce`. It is valid 5 minutes and works once.\n2. In the app (or a test build), start Google or Apple sign-in with that nonce. Google: pass the nonce as is. Apple: pass SHA-256(nonce) as the request nonce.\n3. Paste the token in `googleIdToken` or `appleIdentityToken` (and the Apple `authorizationCode` in `appleAuthorizationCode`, optional), then send the request within 10 minutes of the token being issued.\n\nOnly buyers can create an account with Google or Apple, on the mobile client. Sellers and riders must link the provider first from their settings (Linked accounts). Apple is mobile only, Google is mobile and seller web. The admin client refuses both. Two-factor authentication applies as with the email code.\n\nEvery request needs a new nonce.",
+          "item": [
+            {
+              "name": "Get nonce",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/oauth/nonce",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "oauth", "nonce"]
+                },
+                "description": "Returns `nonce` and `expiresInSeconds` (300)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"Nonce returned\", () => {",
+                      "  pm.expect(body.nonce).to.be.a(\"string\");",
+                      "  pm.expect(body.expiresInSeconds).to.eql(300);",
+                      "});",
+                      "pm.environment.set(\"oauthNonce\", body.nonce);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - sign in with Google",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idToken\": \"{{googleIdToken}}\",\n  \"nonce\": \"{{oauthNonce}}\",\n  \"device\": {\n    \"platform\": \"{{devicePlatform}}\",\n    \"key\": \"{{deviceKey}}\",\n    \"name\": \"{{deviceName}}\"\n  }\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/oauth/google",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "oauth", "google"]
+                },
+                "description": "200 authenticated (with `isNewUser`) or 200 two_factor_required (`pendingToken`). An unknown verified email creates a buyer account; a buyer with the same email is linked automatically.\n\nErrors: 400 OAUTH_NONCE_INVALID, 401 OAUTH_TOKEN_INVALID, 400 OAUTH_EMAIL_UNVERIFIED, 400 OAUTH_EMAIL_MISSING, 409 OAUTH_LINK_REQUIRED, 403 OAUTH_PROVIDER_NOT_ALLOWED, 403 ROLE_NOT_ALLOWED_ON_CLIENT, 503 OAUTH_NOT_CONFIGURED, 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"isNewUser returned\", () => pm.expect(body.isNewUser).to.be.a(\"boolean\"));",
+                      "if (body.session && body.session.token) pm.environment.set(\"sessionToken\", body.session.token);",
+                      "if (body.deviceKey) pm.environment.set(\"deviceKey\", body.deviceKey);",
+                      "if (body.pendingToken) pm.environment.set(\"pendingToken\", body.pendingToken);",
+                      "pm.environment.set(\"oauthNonce\", \"\");",
+                      "pm.environment.set(\"googleIdToken\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - sign in with Apple",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"identityToken\": \"{{appleIdentityToken}}\",\n  \"authorizationCode\": \"{{appleAuthorizationCode}}\",\n  \"nonce\": \"{{oauthNonce}}\",\n  \"name\": \"{{name}}\",\n  \"device\": {\n    \"platform\": \"ios\",\n    \"key\": \"{{deviceKey}}\",\n    \"name\": \"{{deviceName}}\"\n  }\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/oauth/apple",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "oauth", "apple"]
+                },
+                "description": "Same as Google. Apple only shares the email and name on the first sign-in: send `name` from the Apple SDK then. `authorizationCode` is optional; when sent, the API keeps an Apple refresh token (encrypted) so the link can be revoked later.\n\nErrors: same as Google."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"isNewUser returned\", () => pm.expect(body.isNewUser).to.be.a(\"boolean\"));",
+                      "if (body.session && body.session.token) pm.environment.set(\"sessionToken\", body.session.token);",
+                      "if (body.deviceKey) pm.environment.set(\"deviceKey\", body.deviceKey);",
+                      "if (body.pendingToken) pm.environment.set(\"pendingToken\", body.pendingToken);",
+                      "pm.environment.set(\"oauthNonce\", \"\");",
+                      "pm.environment.set(\"appleIdentityToken\", \"\");",
+                      "pm.environment.set(\"appleAuthorizationCode\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Seller web - sign in with Google",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Origin", "value": "{{sellerOrigin}}" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idToken\": \"{{googleIdToken}}\",\n  \"nonce\": \"{{oauthNonce}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/oauth/google",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "oauth", "google"]
+                },
+                "description": "Sellers only, and only once Google is linked to the account. The session goes in the seller cookie. Unknown email: 404 ACCOUNT_NOT_FOUND (no account is created). Not linked: 409 OAUTH_LINK_REQUIRED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "if (body.pendingToken) pm.environment.set(\"pendingToken\", body.pendingToken);",
+                      "pm.environment.set(\"oauthNonce\", \"\");",
+                      "pm.environment.set(\"googleIdToken\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - linked accounts",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/linked-accounts",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "linked-accounts"]
+                },
+                "description": "Returns `accounts`: [{ provider, email, createdAt, lastUsedAt }]."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Accounts list\", () => pm.expect(pm.response.json().accounts).to.be.an(\"array\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - link Google",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idToken\": \"{{googleIdToken}}\",\n  \"nonce\": \"{{oauthNonce}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/linked-accounts/google",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "linked-accounts", "google"]
+                },
+                "description": "Links Google to the signed-in account. Needs a session under 15 minutes old. For Apple, use /linked-accounts/apple with `identityToken` and optional `authorizationCode`.\n\nErrors: 403 REAUTH_REQUIRED, 409 OAUTH_ACCOUNT_IN_USE, 409 OAUTH_PROVIDER_ALREADY_LINKED, 400 OAUTH_NONCE_INVALID, 401 OAUTH_TOKEN_INVALID, 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                      "pm.test(\"Google linked\", () => pm.expect(pm.response.json().account.provider).to.eql(\"google\"));",
+                      "pm.environment.set(\"oauthNonce\", \"\");",
+                      "pm.environment.set(\"googleIdToken\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - unlink Google",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/linked-accounts/google",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "linked-accounts", "google"]
+                },
+                "description": "Removes the link. For Apple, the stored refresh token is revoked at Apple first. Errors: 404 OAUTH_PROVIDER_NOT_LINKED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Passkeys",
+          "description": "Passkeys (WebAuthn, discoverable, user verification required). Needs WEBAUTHN_RP_ID and WEBAUTHN_ORIGINS, otherwise 503 PASSKEY_NOT_CONFIGURED.\n\nPostman cannot create WebAuthn responses: the verify requests (register, sign-in, reauth) must be tested from a browser or the mobile app. To replay one here, paste the JSON returned by navigator.credentials.create/get (as JSON) in `passkeyResponse` and send it within the challenge lifetime (5 min, 2 min for reauth). Each challenge works once.\n\nAdding or deleting a passkey needs a session younger than 15 minutes or a passkey reauth in the last 5 minutes, otherwise 403 REAUTH_REQUIRED (details.methods).",
+          "item": [
+            {
+              "name": "Register - options",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/passkeys/register/options",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "passkeys",
+                    "register",
+                    "options"
+                  ]
+                },
+                "description": "Returns `challengeId` and `options` (pass them to navigator.credentials.create). Errors: 403 REAUTH_REQUIRED, 409 PASSKEY_LIMIT_REACHED (10 max), 503 PASSKEY_NOT_CONFIGURED, 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"Challenge returned\", () => pm.expect(body.challengeId).to.be.a(\"string\"));",
+                      "pm.environment.set(\"passkeyChallengeId\", body.challengeId);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Register - verify (browser only)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"challengeId\": \"{{passkeyChallengeId}}\",\n  \"name\": \"{{passkeyName}}\",\n  \"response\": {{passkeyResponse}}\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/passkeys/register/verify",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "passkeys",
+                    "register",
+                    "verify"
+                  ]
+                },
+                "description": "201 `{ passkey: { id, name, deviceType, backedUp, createdAt } }`. Errors: 400 PASSKEY_CHALLENGE_INVALID, 400 PASSKEY_VERIFICATION_FAILED, 409 PASSKEY_ALREADY_REGISTERED, 409 PASSKEY_LIMIT_REACHED, 403 REAUTH_REQUIRED."
+              }
+            },
+            {
+              "name": "Sign-in - options",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/passkeys/sign-in/options",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "passkeys",
+                    "sign-in",
+                    "options"
+                  ]
+                },
+                "description": "No email needed. Returns `challengeId` and `options` (empty allowCredentials)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.environment.set(\"passkeyChallengeId\", pm.response.json().challengeId);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - sign-in verify (browser or app only)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"challengeId\": \"{{passkeyChallengeId}}\",\n  \"response\": {{passkeyResponse}},\n  \"device\": {\n    \"platform\": \"{{devicePlatform}}\",\n    \"key\": \"{{deviceKey}}\",\n    \"name\": \"{{deviceName}}\"\n  }\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/passkeys/sign-in/verify",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "passkeys", "sign-in", "verify"]
+                },
+                "description": "200 authenticated. Counts as two-factor when the account already has TOTP 2FA; a seller/rider/admin without 2FA gets twoFactorSetupRequired true. Errors: 400 PASSKEY_CHALLENGE_INVALID, 401 PASSKEY_VERIFICATION_FAILED, 401 PASSKEY_COUNTER_ERROR, 403 ROLE_NOT_ALLOWED_ON_CLIENT."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const body = pm.response.json();",
+                      "if (body.session && body.session.token) pm.environment.set(\"sessionToken\", body.session.token);",
+                      "if (body.deviceKey) pm.environment.set(\"deviceKey\", body.deviceKey);",
+                      "pm.environment.set(\"passkeyResponse\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Reauth - options",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"purpose\": \"reauth\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/passkeys/reauth/options",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "passkeys", "reauth", "options"]
+                },
+                "description": "Body `{ \"purpose\": \"reauth\" }` or `{ \"purpose\": \"confirm\", \"action\": \"payout\", \"referenceId\": \"{{sensitiveReferenceId}}\" }`. Errors: 404 PASSKEY_NOT_FOUND (no passkey), 409 SENSITIVE_ACTION_ALREADY_CONFIRMED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.environment.set(\"passkeyChallengeId\", pm.response.json().challengeId);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Reauth - verify (browser only)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"challengeId\": \"{{passkeyChallengeId}}\",\n  \"response\": {{passkeyResponse}}\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/passkeys/reauth/verify",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "passkeys", "reauth", "verify"]
+                },
+                "description": "reauth: `{ reauthenticatedUntil }` (5 min). confirm: `{ confirmationId }`. Errors: 400 PASSKEY_CHALLENGE_INVALID, 400 PASSKEY_VERIFICATION_FAILED, 401 PASSKEY_COUNTER_ERROR, 409 SENSITIVE_ACTION_ALREADY_CONFIRMED."
+              }
+            },
+            {
+              "name": "List passkeys",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/passkeys",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "passkeys"]
+                },
+                "description": "`{ passkeys: [{ id, name, deviceType, backedUp, createdAt, lastUsedAt }] }`. Never contains the public key or credential ID."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const { passkeys } = pm.response.json();",
+                      "pm.test(\"No key material\", () => passkeys.forEach((p) => {",
+                      "  pm.expect(p).to.not.have.property(\"publicKey\");",
+                      "  pm.expect(p).to.not.have.property(\"credentialId\");",
+                      "}));",
+                      "if (passkeys.length > 0) pm.environment.set(\"passkeyId\", passkeys[0].id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Rename passkey",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"{{passkeyName}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/passkeys/{{passkeyId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "passkeys", "{{passkeyId}}"]
+                },
+                "description": "Name: 1 to 50 characters. Errors: 404 PASSKEY_NOT_FOUND."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Delete passkey",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/passkeys/{{passkeyId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "passkeys", "{{passkeyId}}"]
+                },
+                "description": "204. Errors: 403 REAUTH_REQUIRED, 404 PASSKEY_NOT_FOUND."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
         }
       ]
     },
@@ -956,243 +1485,6 @@
                 "exec": [
                   "pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
                   "pm.test(\"ADMIN_ONLY\", () => pm.expect(pm.response.json().error.code).to.eql(\"ADMIN_ONLY\"));"
-                ]
-              }
-            }
-          ]
-        }
-      ]
-    },
-    {
-      "name": "Google et Apple",
-      "description": "Sign in with Google or Apple. The mobile app gets the identity token from the Google or Apple SDK; Postman cannot, so paste it by hand.\n\n1. Get a nonce: the script saves it in `oauthNonce`. It is valid 5 minutes and works once.\n2. In the app (or a test build), start Google or Apple sign-in with that nonce. Google: pass the nonce as is. Apple: pass SHA-256(nonce) as the request nonce.\n3. Paste the token in `googleIdToken` or `appleIdentityToken` (and the Apple `authorizationCode` in `appleAuthorizationCode`, optional), then send the request within 10 minutes of the token being issued.\n\nOnly buyers can create an account with Google or Apple, on the mobile client. Sellers and riders must link the provider first from their settings (Linked accounts). Apple is mobile only, Google is mobile and seller web. The admin client refuses both. Two-factor authentication applies as with the email code.\n\nEvery request needs a new nonce.",
-      "item": [
-        {
-          "name": "Get nonce",
-          "request": {
-            "method": "POST",
-            "header": [],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/auth/oauth/nonce",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "auth", "oauth", "nonce"]
-            },
-            "description": "Returns `nonce` and `expiresInSeconds` (300)."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
-                  "const body = pm.response.json();",
-                  "pm.test(\"Nonce returned\", () => {",
-                  "  pm.expect(body.nonce).to.be.a(\"string\");",
-                  "  pm.expect(body.expiresInSeconds).to.eql(300);",
-                  "});",
-                  "pm.environment.set(\"oauthNonce\", body.nonce);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Mobile - sign in with Google",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"idToken\": \"{{googleIdToken}}\",\n  \"nonce\": \"{{oauthNonce}}\",\n  \"device\": {\n    \"platform\": \"{{devicePlatform}}\",\n    \"key\": \"{{deviceKey}}\",\n    \"name\": \"{{deviceName}}\"\n  }\n}",
-              "options": { "raw": { "language": "json" } }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/auth/oauth/google",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "auth", "oauth", "google"]
-            },
-            "description": "200 authenticated (with `isNewUser`) or 200 two_factor_required (`pendingToken`). An unknown verified email creates a buyer account; a buyer with the same email is linked automatically.\n\nErrors: 400 OAUTH_NONCE_INVALID, 401 OAUTH_TOKEN_INVALID, 400 OAUTH_EMAIL_UNVERIFIED, 400 OAUTH_EMAIL_MISSING, 409 OAUTH_LINK_REQUIRED, 403 OAUTH_PROVIDER_NOT_ALLOWED, 403 ROLE_NOT_ALLOWED_ON_CLIENT, 503 OAUTH_NOT_CONFIGURED, 429 RATE_LIMITED."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
-                  "const body = pm.response.json();",
-                  "pm.test(\"isNewUser returned\", () => pm.expect(body.isNewUser).to.be.a(\"boolean\"));",
-                  "if (body.session && body.session.token) pm.environment.set(\"sessionToken\", body.session.token);",
-                  "if (body.deviceKey) pm.environment.set(\"deviceKey\", body.deviceKey);",
-                  "if (body.pendingToken) pm.environment.set(\"pendingToken\", body.pendingToken);",
-                  "pm.environment.set(\"oauthNonce\", \"\");",
-                  "pm.environment.set(\"googleIdToken\", \"\");"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Mobile - sign in with Apple",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"identityToken\": \"{{appleIdentityToken}}\",\n  \"authorizationCode\": \"{{appleAuthorizationCode}}\",\n  \"nonce\": \"{{oauthNonce}}\",\n  \"name\": \"{{name}}\",\n  \"device\": {\n    \"platform\": \"ios\",\n    \"key\": \"{{deviceKey}}\",\n    \"name\": \"{{deviceName}}\"\n  }\n}",
-              "options": { "raw": { "language": "json" } }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/auth/oauth/apple",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "auth", "oauth", "apple"]
-            },
-            "description": "Same as Google. Apple only shares the email and name on the first sign-in: send `name` from the Apple SDK then. `authorizationCode` is optional; when sent, the API keeps an Apple refresh token (encrypted) so the link can be revoked later.\n\nErrors: same as Google."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
-                  "const body = pm.response.json();",
-                  "pm.test(\"isNewUser returned\", () => pm.expect(body.isNewUser).to.be.a(\"boolean\"));",
-                  "if (body.session && body.session.token) pm.environment.set(\"sessionToken\", body.session.token);",
-                  "if (body.deviceKey) pm.environment.set(\"deviceKey\", body.deviceKey);",
-                  "if (body.pendingToken) pm.environment.set(\"pendingToken\", body.pendingToken);",
-                  "pm.environment.set(\"oauthNonce\", \"\");",
-                  "pm.environment.set(\"appleIdentityToken\", \"\");",
-                  "pm.environment.set(\"appleAuthorizationCode\", \"\");"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Seller web - sign in with Google",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Origin", "value": "{{sellerOrigin}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"idToken\": \"{{googleIdToken}}\",\n  \"nonce\": \"{{oauthNonce}}\"\n}",
-              "options": { "raw": { "language": "json" } }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/auth/oauth/google",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "auth", "oauth", "google"]
-            },
-            "description": "Sellers only, and only once Google is linked to the account. The session goes in the seller cookie. Unknown email: 404 ACCOUNT_NOT_FOUND (no account is created). Not linked: 409 OAUTH_LINK_REQUIRED."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
-                  "const body = pm.response.json();",
-                  "if (body.pendingToken) pm.environment.set(\"pendingToken\", body.pendingToken);",
-                  "pm.environment.set(\"oauthNonce\", \"\");",
-                  "pm.environment.set(\"googleIdToken\", \"\");"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Mobile - linked accounts",
-          "request": {
-            "method": "GET",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/auth/linked-accounts",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "auth", "linked-accounts"]
-            },
-            "description": "Returns `accounts`: [{ provider, email, createdAt, lastUsedAt }]."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
-                  "pm.test(\"Accounts list\", () => pm.expect(pm.response.json().accounts).to.be.an(\"array\"));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Mobile - link Google",
-          "request": {
-            "method": "POST",
-            "header": [
-              { "key": "Content-Type", "value": "application/json" },
-              { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"idToken\": \"{{googleIdToken}}\",\n  \"nonce\": \"{{oauthNonce}}\"\n}",
-              "options": { "raw": { "language": "json" } }
-            },
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/auth/linked-accounts/google",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "auth", "linked-accounts", "google"]
-            },
-            "description": "Links Google to the signed-in account. Needs a session under 15 minutes old. For Apple, use /linked-accounts/apple with `identityToken` and optional `authorizationCode`.\n\nErrors: 403 REAUTH_REQUIRED, 409 OAUTH_ACCOUNT_IN_USE, 409 OAUTH_PROVIDER_ALREADY_LINKED, 400 OAUTH_NONCE_INVALID, 401 OAUTH_TOKEN_INVALID, 429 RATE_LIMITED."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
-                  "pm.test(\"Google linked\", () => pm.expect(pm.response.json().account.provider).to.eql(\"google\"));",
-                  "pm.environment.set(\"oauthNonce\", \"\");",
-                  "pm.environment.set(\"googleIdToken\", \"\");"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Mobile - unlink Google",
-          "request": {
-            "method": "DELETE",
-            "header": [
-              { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
-            ],
-            "url": {
-              "raw": "{{baseUrl}}/api/v1/auth/linked-accounts/google",
-              "host": ["{{baseUrl}}"],
-              "path": ["api", "v1", "auth", "linked-accounts", "google"]
-            },
-            "description": "Removes the link. For Apple, the stored refresh token is revoked at Apple first. Errors: 404 OAUTH_PROVIDER_NOT_LINKED."
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
                 ]
               }
             }

@@ -87,6 +87,8 @@ export const env = Object.freeze({
   APPLE_TEAM_ID: readString("APPLE_TEAM_ID", ""),
   APPLE_KEY_ID: readString("APPLE_KEY_ID", ""),
   APPLE_PRIVATE_KEY: readString("APPLE_PRIVATE_KEY", "").replace(/\\n/g, "\n"),
+  WEBAUTHN_RP_ID: readString("WEBAUTHN_RP_ID", ""),
+  WEBAUTHN_ORIGINS: readList("WEBAUTHN_ORIGINS"),
 });
 
 if (env.INFOBIP_BASE_URL && !env.INFOBIP_API_KEY) {
@@ -107,6 +109,46 @@ if (
 for (const origin of [...env.WEB_SELLER_ORIGINS, ...env.WEB_ADMIN_ORIGINS]) {
   if (!env.CORS_ORIGINS.includes(origin)) {
     errors.push(`Web origin ${origin} must also be listed in CORS_ORIGINS`);
+  }
+}
+
+const ANDROID_ORIGIN_PREFIX = "android:apk-key-hash:";
+
+if (Boolean(env.WEBAUTHN_RP_ID) !== env.WEBAUTHN_ORIGINS.length > 0) {
+  errors.push("WEBAUTHN_RP_ID and WEBAUTHN_ORIGINS must be set together");
+}
+
+for (const origin of env.WEBAUTHN_ORIGINS) {
+  if (origin.startsWith(ANDROID_ORIGIN_PREFIX)) {
+    if (origin.length === ANDROID_ORIGIN_PREFIX.length) {
+      errors.push(`WebAuthn origin ${origin} is missing the APK key hash`);
+    }
+    continue;
+  }
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    errors.push(`WebAuthn origin ${origin} is not a valid URL`);
+    continue;
+  }
+  if (url.origin !== origin) {
+    errors.push(
+      `WebAuthn origin ${origin} must be an origin only (no path, no trailing slash)`,
+    );
+    continue;
+  }
+  const isLocalhost = url.hostname === "localhost";
+  if (url.protocol !== "https:" && !(isLocalhost && url.protocol === "http:")) {
+    errors.push(
+      `WebAuthn origin ${origin} must use https (http only for localhost)`,
+    );
+  }
+  const rpId = env.WEBAUTHN_RP_ID;
+  if (rpId && url.hostname !== rpId && !url.hostname.endsWith(`.${rpId}`)) {
+    errors.push(
+      `WebAuthn origin ${origin} must be ${rpId} or a subdomain of it`,
+    );
   }
 }
 

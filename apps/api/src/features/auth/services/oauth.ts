@@ -34,7 +34,7 @@ import type {
   RequestMeta,
 } from "../utils/request-context.ts";
 import { queueSecurityEmail } from "../utils/security-email.ts";
-import { reauthRequired } from "../utils/two-factor-errors.ts";
+import { assertRecentAuth } from "../utils/recent-auth.ts";
 import {
   completePrimarySignIn,
   type SignInDevice,
@@ -102,13 +102,6 @@ function cleanName(name: string | null | undefined): string | null {
 
 function displayName(user: { name: string | null; email: string }): string {
   return user.name ?? user.email;
-}
-
-function assertFreshSession(auth: AuthContext): void {
-  const ageMs = Date.now() - auth.sessionCreatedAt;
-  if (!(ageMs <= TWO_FACTOR_POLICY.freshSessionSeconds * 1000)) {
-    throw reauthRequired();
-  }
 }
 
 function storeAppleRefreshToken(
@@ -368,7 +361,7 @@ export async function linkProvider(
   appleAuthorizationCode?: string | null,
 ): Promise<LinkedAccount> {
   assertProviderAllowed(provider, auth.client);
-  assertFreshSession(auth);
+  await assertRecentAuth(auth);
 
   const conflict = await linkConflict(auth.userId, provider, profile.sub);
   if (conflict) throw conflict;
