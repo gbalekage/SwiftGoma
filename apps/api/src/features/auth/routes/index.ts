@@ -45,6 +45,16 @@ import {
   passkeySignInVerifyHandler,
   renamePasskeyHandler,
 } from "../controllers/passkeys.ts";
+import {
+  changePasswordHandler,
+  passwordReauthHandler,
+  passwordResetConfirmHandler,
+  passwordResetRequestHandler,
+  passwordSignInHandler,
+  passwordStatusHandler,
+  removePasswordHandler,
+  setPasswordHandler,
+} from "../controllers/password.ts";
 
 export const authRouter: Router = Router();
 
@@ -180,4 +190,50 @@ authRouter.delete(
   requireAuth(),
   twoFactorUserLimit,
   deletePasskeyHandler,
+);
+
+// ─── Password (/password/* before /password) ───
+
+authRouter.post(
+  "/password/sign-in",
+  loginIpLimit,
+  loginEmailLimit,
+  passwordSignInHandler,
+);
+authRouter.post(
+  "/password/reset/request",
+  otpSendIpLimit,
+  otpSendEmailLimit,
+  passwordResetRequestHandler,
+);
+authRouter.post(
+  "/password/reset/confirm",
+  loginIpLimit,
+  loginEmailLimit,
+  passwordResetConfirmHandler,
+);
+authRouter.post(
+  "/password/reauth",
+  requireAuth(),
+  twoFactorUserLimit,
+  passwordReauthHandler,
+);
+authRouter.get("/password", requireAuth(), passwordStatusHandler);
+authRouter.post(
+  "/password",
+  requireAuth(),
+  twoFactorUserLimit,
+  setPasswordHandler,
+);
+authRouter.patch(
+  "/password",
+  requireAuth(),
+  twoFactorUserLimit,
+  changePasswordHandler,
+);
+authRouter.delete(
+  "/password",
+  requireAuth(),
+  twoFactorUserLimit,
+  removePasswordHandler,
 );

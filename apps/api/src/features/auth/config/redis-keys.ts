@@ -18,6 +18,10 @@ export const authRedisKeys = {
   signUp: (subject: string) => `auth:sign-up:${subject}`,
   oauthNonce: (hash: string) => `auth:oauth-nonce:${hash}`,
   reauth: (sessionId: string) => `auth:reauth:${sessionId}`,
+  passwordSignInFailures: (subject: string) => `auth:pw-fail:${subject}`,
+  passwordSignInLock: (subject: string) => `auth:pw-lock:${subject}`,
+  passwordUserFailures: (userId: string) => `auth:pw-user-fail:${userId}`,
+  passwordUserLock: (userId: string) => `auth:pw-user-lock:${userId}`,
 } as const;
 
 export const AUTH_REDIS_TTL_SECONDS = {

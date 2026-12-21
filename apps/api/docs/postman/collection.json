@@ -1316,6 +1316,254 @@
               ]
             }
           ]
+        },
+        {
+          "name": "Mot de passe",
+          "description": "Optional password sign-in, for every role on every client (canUseApp applies). The email code always stays available. No password at sign-up: set it from the settings (POST /password) or with a reset.\n\nA correct password then goes through two-factor exactly like an email code. A reset never signs in and signs out every device.\n\nLocks: 10 wrong passwords on one email in 15 min block password sign-in for that email for 15 min (429 PASSWORD_SIGN_IN_LOCKED, even for an unknown email; one password-locked email per lock). 5 wrong current passwords (change or reauth) in 15 min give 423 PASSWORD_LOCKED for 15 min.\n\nVariables `password`, `currentPassword`, `newPassword` and `resetCode` are secrets: fill them by hand, never commit values.",
+          "item": [
+            {
+              "name": "Mobile - sign in with password",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"device\": {\n    \"platform\": \"{{devicePlatform}}\",\n    \"key\": \"{{deviceKey}}\",\n    \"name\": \"{{deviceName}}\"\n  }\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/password/sign-in",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "password", "sign-in"]
+                },
+                "description": "200 authenticated or 200 two_factor_required (pendingToken). Errors: 401 INVALID_CREDENTIALS (wrong password, unknown email or no password: same answer), 429 PASSWORD_SIGN_IN_LOCKED (details.retryAfterSeconds), 403 ROLE_NOT_ALLOWED_ON_CLIENT, 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "if (body.session && body.session.token) pm.environment.set(\"sessionToken\", body.session.token);",
+                      "if (body.deviceKey) pm.environment.set(\"deviceKey\", body.deviceKey);",
+                      "if (body.pendingToken) pm.environment.set(\"pendingToken\", body.pendingToken);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Reset - request code",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{email}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/password/reset/request",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "password", "reset", "request"]
+                },
+                "description": "Always 200 `{ expiresInMinutes }`. The code is emailed only to an active, verified account allowed on this client. Put it in `resetCode`. Errors: 429 OTP_COOLDOWN, 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Reset - confirm",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{email}}\",\n  \"code\": \"{{resetCode}}\",\n  \"newPassword\": \"{{newPassword}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/password/reset/confirm",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "password", "reset", "confirm"]
+                },
+                "description": "200 `{ ok: true }`, no session: every session is revoked and the locks are cleared. Sign in again afterwards. Errors: 400 INVALID_OTP (details.attemptsLeft), 400 WEAK_PASSWORD (details.reason)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.environment.set(\"resetCode\", \"\");",
+                      "pm.environment.set(\"sessionToken\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Reauth with password",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"password\": \"{{password}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/password/reauth",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "password", "reauth"]
+                },
+                "description": "200 `{ reauthenticatedUntil }` (5 min). Not accepted to confirm a payout or refund. Errors: 401 INVALID_CREDENTIALS, 409 PASSWORD_NOT_SET, 423 PASSWORD_LOCKED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Password status",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/password",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "password"]
+                },
+                "description": "`{ hasPassword, changedAt }`."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"hasPassword returned\", () => pm.expect(pm.response.json().hasPassword).to.be.a(\"boolean\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Set password",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"newPassword\": \"{{newPassword}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/password",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "password"]
+                },
+                "description": "200 `{ hasPassword: true, changedAt }`. Needs a session younger than 15 min or a recent reauth. Errors: 403 REAUTH_REQUIRED (details.methods), 409 PASSWORD_ALREADY_SET, 400 WEAK_PASSWORD."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Change password",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"currentPassword\": \"{{currentPassword}}\",\n  \"newPassword\": \"{{newPassword}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/password",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "password"]
+                },
+                "description": "200 `{ hasPassword: true, changedAt }`. Other sessions are revoked; this one stays and counts as reauthenticated for 5 min. Errors: 401 INVALID_CREDENTIALS, 409 PASSWORD_NOT_SET, 423 PASSWORD_LOCKED, 400 WEAK_PASSWORD (same_as_current…)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Remove password",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/password",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "password"]
+                },
+                "description": "204. Password sign-in stops working; the email code stays available. Errors: 403 REAUTH_REQUIRED, 409 PASSWORD_NOT_SET."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
         }
       ]
     },

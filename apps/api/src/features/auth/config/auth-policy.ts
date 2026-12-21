@@ -81,6 +81,16 @@ export const OTP_POLICY = {
 export const PASSWORD_POLICY = {
   minLength: 10,
   maxLength: 128,
+  maxBytes: 512,
+} as const;
+
+export const PASSWORD_LOCK_POLICY = {
+  signInMaxFailures: 10,
+  signInWindowSeconds: 900,
+  signInLockSeconds: 900,
+  userMaxFailures: 5,
+  userWindowSeconds: 900,
+  userLockSeconds: 900,
 } as const;
 
 export const ARGON2_PARAMS = {

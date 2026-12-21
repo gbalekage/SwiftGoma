@@ -28,7 +28,7 @@ export const twoFactorSetupExpired = () =>
     "Two-factor setup has expired, please start again",
   );
 
-export type ReauthMethod = "passkey" | "sign_in_again";
+export type ReauthMethod = "passkey" | "password" | "sign_in_again";
 
 export const reauthRequired = (
   methods: readonly ReauthMethod[] = ["sign_in_again"],

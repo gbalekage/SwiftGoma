@@ -652,7 +652,10 @@ export async function finishReauth(
   }
 
   if (record.purpose === "reauth") {
-    const reauthenticatedUntil = await markReauthenticated(auth.sessionId);
+    const reauthenticatedUntil = await markReauthenticated(
+      auth.sessionId,
+      "passkey",
+    );
     await recordAuthEvent({
       ...eventBase,
       type: "reauth.succeeded",

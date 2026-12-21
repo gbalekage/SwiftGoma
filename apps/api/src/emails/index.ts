@@ -11,6 +11,8 @@ import { twoFactorLockedEmail } from "./templates/two-factor-locked.ts";
 import { passkeyAddedEmail } from "./templates/passkey-added.ts";
 import { passkeyCounterAlertEmail } from "./templates/passkey-counter-alert.ts";
 import { passkeyRemovedEmail } from "./templates/passkey-removed.ts";
+import { passwordChangedEmail } from "./templates/password-changed.ts";
+import { passwordLockedEmail } from "./templates/password-locked.ts";
 
 const templates = {
   "new-sign-in": newSignInEmail,
@@ -25,6 +27,8 @@ const templates = {
   "passkey-added": passkeyAddedEmail,
   "passkey-removed": passkeyRemovedEmail,
   "passkey-counter-alert": passkeyCounterAlertEmail,
+  "password-changed": passwordChangedEmail,
+  "password-locked": passwordLockedEmail,
 };
 
 export type EmailTemplateName = keyof typeof templates;

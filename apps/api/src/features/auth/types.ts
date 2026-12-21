@@ -78,6 +78,7 @@ export type AuthEventType =
   | "password.changed"
   | "password.reset_requested"
   | "password.reset_completed"
+  | "password.locked"
   | "passkey.registered"
   | "passkey.removed"
   | "passkey.renamed"
