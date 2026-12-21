@@ -5,10 +5,20 @@ import { resolveWebClient } from "./cookies.ts";
 
 const USER_AGENT_MAX_LENGTH = 512;
 
-export interface AuthRequestContext {
-  client: AuthClient;
+export interface RequestMeta {
   ip: string | null;
   userAgent: string | null;
+}
+
+export interface AuthRequestContext extends RequestMeta {
+  client: AuthClient;
+}
+
+export function getRequestMeta(req: Request): RequestMeta {
+  return {
+    ip: req.ip ?? null,
+    userAgent: req.get("user-agent")?.slice(0, USER_AGENT_MAX_LENGTH) ?? null,
+  };
 }
 
 export function getAuthRequestContext(req: Request): AuthRequestContext {
@@ -18,9 +28,5 @@ export function getAuthRequestContext(req: Request): AuthRequestContext {
     throw forbidden("Origin not allowed", "ORIGIN_NOT_ALLOWED");
   }
 
-  return {
-    client: webClient ?? "mobile",
-    ip: req.ip ?? null,
-    userAgent: req.get("user-agent")?.slice(0, USER_AGENT_MAX_LENGTH) ?? null,
-  };
+  return { client: webClient ?? "mobile", ...getRequestMeta(req) };
 }

@@ -19,14 +19,12 @@ export const DEVICE_APPROVAL_ROLES: ReadonlySet<UserRole> = new Set([
   UserRole.rider,
 ]);
 
-/** Roles allowed to sign in on each app. */
 export const CLIENT_ALLOWED_ROLES: Record<AuthClient, ReadonlySet<UserRole>> = {
   seller: new Set([UserRole.seller]),
   admin: new Set([UserRole.admin]),
   mobile: new Set([UserRole.buyer, UserRole.rider]),
 };
 
-/** Who may create an account alone (email + code). Seller and rider have their own flows. */
 export const SELF_SIGN_UP_ROLES: Partial<Record<AuthClient, UserRole>> = {
   mobile: UserRole.buyer,
 };
@@ -54,7 +52,6 @@ export const PASSWORD_POLICY = {
   maxLength: 128,
 } as const;
 
-/** argon2id cost. Raising it later is safe: old hashes are re-hashed at the next sign-in. */
 export const ARGON2_PARAMS = {
   memoryKiB: 19_456,
   passes: 2,
@@ -67,7 +64,6 @@ export const TOTP_POLICY = {
   issuer: "SwiftGoma",
   digits: 6,
   periodSeconds: 30,
-  /** Accept the previous and next 30 s step (clock drift). */
   window: 1,
   secretBytes: 20,
 } as const;
