@@ -4,6 +4,7 @@ import {
   loginIpLimit,
   otpSendEmailLimit,
   otpSendIpLimit,
+  twoFactorUserLimit,
 } from "../../../middlewares/auth-rate-limit.ts";
 import { getSessionHandler, signOutHandler } from "../controllers/session.ts";
 import {
@@ -15,6 +16,15 @@ import {
   signUpHandler,
   verifySignUpHandler,
 } from "../controllers/sign-up.ts";
+import {
+  confirmTotpSetupHandler,
+  disableTwoFactorHandler,
+  regenerateRecoveryCodesHandler,
+  startTotpSetupHandler,
+  twoFactorStatusHandler,
+  verifyRecoveryCodeHandler,
+  verifyTotpHandler,
+} from "../controllers/two-factor.ts";
 import { requireAuth } from "../middlewares/require-auth.ts";
 
 export const authRouter: Router = Router();
@@ -55,4 +65,37 @@ authRouter.post(
   "/sign-out",
   requireAuth({ allowPendingTwoFactor: true }),
   signOutHandler,
+);
+
+// ─── Two-factor ───
+
+authRouter.post(
+  "/two-factor/totp/setup",
+  requireAuth({ allowPendingTwoFactor: true }),
+  startTotpSetupHandler,
+);
+authRouter.post(
+  "/two-factor/totp/confirm",
+  requireAuth({ allowPendingTwoFactor: true }),
+  twoFactorUserLimit,
+  confirmTotpSetupHandler,
+);
+authRouter.post("/two-factor/verify-totp", loginIpLimit, verifyTotpHandler);
+authRouter.post(
+  "/two-factor/verify-recovery-code",
+  loginIpLimit,
+  verifyRecoveryCodeHandler,
+);
+authRouter.get("/two-factor/status", requireAuth(), twoFactorStatusHandler);
+authRouter.post(
+  "/two-factor/recovery-codes/regenerate",
+  requireAuth(),
+  twoFactorUserLimit,
+  regenerateRecoveryCodesHandler,
+);
+authRouter.post(
+  "/two-factor/disable",
+  requireAuth(),
+  twoFactorUserLimit,
+  disableTwoFactorHandler,
 );

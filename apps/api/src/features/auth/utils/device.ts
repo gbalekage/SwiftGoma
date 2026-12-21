@@ -1,3 +1,4 @@
+import type { Prisma } from "../../../generated/prisma/client.ts";
 import {
   DeviceStatus,
   type DevicePlatform,
@@ -97,8 +98,9 @@ export async function markDeviceTrusted(
   deviceId: string,
   method: DeviceTrustMethod,
   trustedByDeviceId: string | null = null,
+  db: Prisma.TransactionClient = prisma,
 ): Promise<void> {
-  await prisma.device.update({
+  await db.device.update({
     where: { id: deviceId },
     data: {
       status: DeviceStatus.trusted,

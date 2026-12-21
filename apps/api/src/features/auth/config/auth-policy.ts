@@ -68,6 +68,15 @@ export const TOTP_POLICY = {
   secretBytes: 20,
 } as const;
 
+export const TWO_FACTOR_POLICY = {
+  setupTtlSeconds: 15 * 60,
+  freshSessionSeconds: 15 * 60,
+  userMaxFailures: 10,
+  userFailureWindowSeconds: 60 * 60,
+  userLockSeconds: 30 * 60,
+  recoveryCodesLowThreshold: 3,
+} as const;
+
 export const RECOVERY_CODE_COUNT = 10;
 export const TWO_FACTOR_PENDING_MAX_ATTEMPTS = 5;
 export const DEVICE_APPROVAL_TTL_SECONDS = 5 * 60;

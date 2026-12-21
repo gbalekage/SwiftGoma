@@ -79,10 +79,13 @@ export type AuthEventType =
   | "passkey.removed"
   | "oauth.linked"
   | "oauth.unlinked"
+  | "two_factor.setup_started"
   | "two_factor.enabled"
   | "two_factor.disabled"
   | "two_factor.succeeded"
   | "two_factor.failed"
+  | "two_factor.locked"
+  | "two_factor.reset"
   | "recovery_codes.generated"
   | "recovery_code.used"
   | "device.created"
@@ -104,6 +107,8 @@ export type SessionRevokeReason =
   | "logout_all"
   | "password_changed"
   | "device_revoked"
+  | "two_factor_enabled"
+  | "two_factor_disabled"
   | "two_factor_reset"
   | "account_suspended"
   | "account_deleted"
@@ -151,6 +156,7 @@ export interface CachedSession {
   twoFactorVerifiedAt: number | null;
   expiresAt: number;
   absoluteExpiresAt: number;
+  createdAt: number;
 }
 
 export interface AuthContext {
@@ -161,4 +167,5 @@ export interface AuthContext {
   kind: SessionKind;
   client: AuthClient;
   twoFactorSatisfied: boolean;
+  sessionCreatedAt: number;
 }

@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "6f1c2a8e-3b7d-4c51-9a0e-2d4f8b1c7e01",
     "name": "SwiftGoma API",
-    "description": "SwiftGoma API (apps/api).\n\nUse with the \"SwiftGoma - Local\" environment.\n\nSign-up flow (mobile client, buyer role):\n1. Auth > Sign-up > Start sign-up: sends a 6-digit code by email.\n2. Put the code in the `otpCode` environment variable.\n3. Auth > Sign-up > Verify sign-up: creates the account and saves `sessionToken` and `deviceKey`.\n\nRequests without an Origin header are treated as the mobile client. Limits: 60 s between codes for the same email, and 6 code requests per email per hour.",
+    "description": "SwiftGoma API (apps/api).\n\nUse with the \"SwiftGoma - Local\" environment.\n\nSign-up flow (mobile client, buyer role):\n1. Auth > Sign-up > Start sign-up: sends a 6-digit code by email.\n2. Put the code in the `otpCode` environment variable.\n3. Auth > Sign-up > Verify sign-up: creates the account and saves `sessionToken` and `deviceKey`.\n\nTwo-factor authentication: see the Auth > Double authentification folder.\n\nRequests without an Origin header are treated as the mobile client. Limits: 60 s between codes for the same email, and 6 code requests per email per hour.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -181,7 +181,7 @@
                   "host": ["{{baseUrl}}"],
                   "path": ["api", "v1", "auth", "sign-up", "verify"]
                 },
-                "description": "Checks the code, creates the buyer account (201) or signs in the existing one (200), and opens a mobile bearer session.\n\nBody:\n- `email`, `code` (6 digits)\n- `device.platform`: `ios` or `android`\n- `device.key`: optional. Leave empty on first use; the response then returns a new `deviceKey` to send next time.\n- `device.name`: optional, max 100\n\nThe test script saves `session.token` to `sessionToken` and `deviceKey` to `deviceKey`.\n\nErrors: 400 VALIDATION_ERROR, 400 INVALID_OTP (`details.reason`: invalid | expired | locked, `details.attemptsLeft`), 403 ROLE_NOT_ALLOWED_ON_CLIENT, 409 TWO_FACTOR_SIGN_IN_REQUIRED, 429 RATE_LIMITED."
+                "description": "Checks the code, creates the buyer account (201) or signs in the existing one (200), and opens a mobile bearer session. An existing account answers with `isNewUser: false`. If it has two-factor authentication on, the answer is 200 two_factor_required with a `pendingToken` (saved by the script): continue with Double authentification > Verify TOTP.\n\nBody:\n- `email`, `code` (6 digits)\n- `device.platform`: `ios` or `android`\n- `device.key`: optional. Leave empty on first use; the response then returns a new `deviceKey` to send next time.\n- `device.name`: optional, max 100\n\nThe test script saves `session.token` to `sessionToken` and `deviceKey` to `deviceKey`.\n\nErrors: 400 VALIDATION_ERROR, 400 INVALID_OTP (`details.reason`: invalid | expired | locked, `details.attemptsLeft`), 403 ROLE_NOT_ALLOWED_ON_CLIENT, 429 RATE_LIMITED."
               },
               "event": [
                 {
@@ -193,11 +193,16 @@
                       "",
                       "const body = pm.response.json();",
                       "",
-                      "pm.test(\"Authenticated with a session token\", () => {",
-                      "  pm.expect(body.status).to.eql(\"authenticated\");",
-                      "  pm.expect(body.session.token).to.match(/^swg_/);",
-                      "  pm.expect(body.user.email).to.eql(pm.environment.get(\"email\").trim().toLowerCase());",
-                      "});",
+                      "if (body.status === \"two_factor_required\") {",
+                      "  pm.test(\"Pending token returned\", () => pm.expect(body.pendingToken).to.match(/^sgp_/));",
+                      "  pm.environment.set(\"pendingToken\", body.pendingToken);",
+                      "} else {",
+                      "  pm.test(\"Authenticated with a session token\", () => {",
+                      "    pm.expect(body.status).to.eql(\"authenticated\");",
+                      "    pm.expect(body.session.token).to.match(/^swg_/);",
+                      "    pm.expect(body.user.email).to.eql(pm.environment.get(\"email\").trim().toLowerCase());",
+                      "  });",
+                      "}",
                       "",
                       "if (body.session && body.session.token) {",
                       "  pm.environment.set(\"sessionToken\", body.session.token);",
@@ -378,7 +383,7 @@
                     "verify"
                   ]
                 },
-                "description": "No token in the body: the session is in the sg_admin_session cookie (Postman keeps it)."
+                "description": "No token in the body: the session is in the sg_admin_session cookie (Postman keeps it). If the admin already has two-factor authentication on, the answer is two_factor_required with a `pendingToken` (saved by the script) and no cookie: continue with the Double authentification requests, adding the Origin header."
               },
               "event": [
                 {
@@ -387,8 +392,14 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
-                      "pm.test(\"Session cookie set\", () => pm.expect(pm.cookies.has(\"sg_admin_session\")).to.be.true);",
-                      "pm.test(\"No token in body\", () => pm.expect(pm.response.json().session.token).to.be.undefined);",
+                      "const body = pm.response.json();",
+                      "if (body.status === \"two_factor_required\") {",
+                      "  pm.test(\"Pending token returned\", () => pm.expect(body.pendingToken).to.match(/^sgp_/));",
+                      "  pm.environment.set(\"pendingToken\", body.pendingToken);",
+                      "} else {",
+                      "  pm.test(\"Session cookie set\", () => pm.expect(pm.cookies.has(\"sg_admin_session\")).to.be.true);",
+                      "  pm.test(\"No token in body\", () => pm.expect(body.session.token).to.be.undefined);",
+                      "}",
                       "pm.environment.set(\"otpCode\", \"\");"
                     ]
                   }
@@ -492,6 +503,284 @@
                     "type": "text/javascript",
                     "exec": [
                       "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Double authentification",
+          "description": "TOTP two-factor authentication, mobile buyer flow (Bearer token). For an admin or seller, add the Origin header ({{adminOrigin}} or {{sellerOrigin}}) and remove Authorization: the session is in the cookie.\n\nEnable:\n1. Sign in (Sign-in > Mobile - verify code) so `sessionToken` is set. Setup needs a session under 15 minutes old.\n2. Start TOTP setup, then add `totpUri` (or `secret`) to an authenticator app.\n3. Put the 6-digit code from the app in `totpCode`, then Confirm TOTP setup. The script keeps one recovery code in `recoveryCode`.\n\nSign in with 2FA:\n4. Sign-in > Mobile - request code, then Mobile - verify code: the answer is two_factor_required and the script saves `pendingToken`.\n5. Verify TOTP (new code in `totpCode`) or Verify recovery code.\n\nEach TOTP code works once: wait for the next code in the app (30 s) before filling `totpCode` again.",
+          "item": [
+            {
+              "name": "Mobile - start TOTP setup",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/two-factor/totp/setup",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "two-factor", "totp", "setup"]
+                },
+                "description": "Creates a new TOTP secret (it replaces an unconfirmed one) and returns it once. Add `totpUri` to an authenticator app, or type `secret` by hand. Confirm it within `expiresInSeconds` (900).\n\nErrors: 401 SESSION_INVALID, 403 REAUTH_REQUIRED (session older than 15 minutes: sign in again), 409 TWO_FACTOR_ALREADY_ENABLED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Returns an otpauth URI and a secret\", () => {",
+                      "  const body = pm.response.json();",
+                      "  pm.expect(body.totpUri).to.match(/^otpauth:\\/\\/totp\\//);",
+                      "  pm.expect(body.secret).to.match(/^[A-Z2-7]+$/);",
+                      "  pm.expect(body.expiresInSeconds).to.eql(900);",
+                      "});",
+                      "pm.test(\"Not cacheable\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.eql(\"no-store\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - confirm TOTP setup",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"{{totpCode}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/two-factor/totp/confirm",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "two-factor", "totp", "confirm"]
+                },
+                "description": "Checks the first code from the app and turns 2FA on. Returns 10 recovery codes, shown only this once. The current session stays signed in; every other session is signed out.\n\nBody: `code`, 6 digits (spaces allowed).\n\nErrors: 400 VALIDATION_ERROR, 400 INVALID_TWO_FACTOR_CODE, 409 TWO_FACTOR_SETUP_NOT_STARTED, 410 TWO_FACTOR_SETUP_EXPIRED, 429 RATE_LIMITED (5 tries per 15 minutes)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"2FA is on with 10 recovery codes\", () => {",
+                      "  pm.expect(body.user.twoFactorEnabled).to.be.true;",
+                      "  pm.expect(body.user.twoFactorMethod).to.eql(\"totp\");",
+                      "  pm.expect(body.recoveryCodes).to.have.lengthOf(10);",
+                      "});",
+                      "if (Array.isArray(body.recoveryCodes) && body.recoveryCodes.length > 0) {",
+                      "  pm.environment.set(\"recoveryCode\", body.recoveryCodes[0]);",
+                      "}",
+                      "pm.environment.set(\"totpCode\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Verify TOTP (after sign-in)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"pendingToken\": \"{{pendingToken}}\",\n  \"code\": \"{{totpCode}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/two-factor/verify-totp",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "two-factor", "verify-totp"]
+                },
+                "description": "Second sign-in step. No session needed: send the `pendingToken` from the two_factor_required answer and a code from the app. Returns the same body as the email sign-in (token on mobile, cookie on the web).\n\nThe pending token is valid 10 minutes and allows 5 wrong codes. After 10 wrong codes in an hour across sign-ins, 2FA is locked for 30 minutes and an email is sent.\n\nErrors: 400 INVALID_TWO_FACTOR_CODE (`details.attemptsLeft`), 400 TWO_FACTOR_CLIENT_MISMATCH, 400 TWO_FACTOR_FACTOR_NOT_ALLOWED, 401 TWO_FACTOR_PENDING_INVALID, 403 ROLE_NOT_ALLOWED_ON_CLIENT, 423 TWO_FACTOR_LOCKED (`details.retryAfterSeconds`), 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"Authenticated\", () => pm.expect(body.status).to.eql(\"authenticated\"));",
+                      "if (body.session && body.session.token) pm.environment.set(\"sessionToken\", body.session.token);",
+                      "pm.environment.set(\"pendingToken\", \"\");",
+                      "pm.environment.set(\"totpCode\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Verify recovery code (after sign-in)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"pendingToken\": \"{{pendingToken}}\",\n  \"code\": \"{{recoveryCode}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/two-factor/verify-recovery-code",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "two-factor",
+                    "verify-recovery-code"
+                  ]
+                },
+                "description": "Same as Verify TOTP, with a recovery code instead (10 characters, dashes and spaces allowed). Each recovery code works once. The answer adds `recoveryCodesRemaining`, and an email tells the account owner a recovery code was used.\n\nErrors: same as Verify TOTP."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"Authenticated with remaining count\", () => {",
+                      "  pm.expect(body.status).to.eql(\"authenticated\");",
+                      "  pm.expect(body.recoveryCodesRemaining).to.be.a(\"number\");",
+                      "});",
+                      "if (body.session && body.session.token) pm.environment.set(\"sessionToken\", body.session.token);",
+                      "pm.environment.set(\"pendingToken\", \"\");",
+                      "pm.environment.set(\"recoveryCode\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - 2FA status",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/two-factor/status",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "two-factor", "status"]
+                },
+                "description": "Returns `enabled`, `method`, `required` (true for seller, admin and rider) and `recoveryCodesRemaining`.\n\nErrors: 401 SESSION_INVALID, 403 TWO_FACTOR_SETUP_REQUIRED (seller, admin or rider without 2FA: use GET /auth/session instead)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Status fields\", () => {",
+                      "  const body = pm.response.json();",
+                      "  pm.expect(body.enabled).to.be.a(\"boolean\");",
+                      "  pm.expect(body.required).to.be.a(\"boolean\");",
+                      "  pm.expect(body.recoveryCodesRemaining).to.be.a(\"number\");",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - regenerate recovery codes",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"{{totpCode}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/two-factor/recovery-codes/regenerate",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "two-factor",
+                    "recovery-codes",
+                    "regenerate"
+                  ]
+                },
+                "description": "Replaces all recovery codes with 10 new ones; the old codes stop working. Needs a fresh code from the app (recovery codes are not accepted here).\n\nErrors: 400 INVALID_TWO_FACTOR_CODE (`details.attemptsLeft`), 409 TWO_FACTOR_NOT_ENABLED, 423 TWO_FACTOR_LOCKED, 429 RATE_LIMITED (5 tries per 15 minutes)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"10 new recovery codes\", () => pm.expect(body.recoveryCodes).to.have.lengthOf(10));",
+                      "if (Array.isArray(body.recoveryCodes) && body.recoveryCodes.length > 0) {",
+                      "  pm.environment.set(\"recoveryCode\", body.recoveryCodes[0]);",
+                      "}",
+                      "pm.environment.set(\"totpCode\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - disable 2FA (buyer only)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"{{totpCode}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/two-factor/disable",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "two-factor", "disable"]
+                },
+                "description": "Turns 2FA off and deletes the secret and recovery codes. Buyers only. `code` is a fresh 6-digit code from the app or a recovery code. Every other session is signed out.\n\nErrors: 400 VALIDATION_ERROR, 400 INVALID_TWO_FACTOR_CODE, 403 TWO_FACTOR_REQUIRED_FOR_ROLE (seller, admin, rider), 409 TWO_FACTOR_NOT_ENABLED, 423 TWO_FACTOR_LOCKED, 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"2FA is off\", () => {",
+                      "  const user = pm.response.json().user;",
+                      "  pm.expect(user.twoFactorEnabled).to.be.false;",
+                      "  pm.expect(user.twoFactorMethod).to.be.null;",
+                      "});",
+                      "pm.environment.set(\"totpCode\", \"\");",
+                      "pm.environment.set(\"recoveryCode\", \"\");"
                     ]
                   }
                 }

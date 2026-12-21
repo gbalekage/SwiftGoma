@@ -11,6 +11,8 @@ export const authRedisKeys = {
   webauthnChallenge: (ceremony: WebAuthnCeremony, challengeId: string) =>
     `auth:webauthn:${ceremony}:${challengeId}`,
   pendingTwoFactor: (tokenHash: string) => `auth:2fa-pending:${tokenHash}`,
+  twoFactorFailures: (userId: string) => `auth:2fa-fail:${userId}`,
+  twoFactorLock: (userId: string) => `auth:2fa-lock:${userId}`,
   session: (tokenHash: string) => `auth:session:${tokenHash}`,
   sessionTouch: (sessionId: string) => `auth:session-touch:${sessionId}`,
   signUp: (subject: string) => `auth:sign-up:${subject}`,

@@ -52,6 +52,7 @@ async function authenticate(
     kind: session.kind,
     client,
     twoFactorSatisfied,
+    sessionCreatedAt: session.createdAt,
   };
   res.locals.auth = auth;
 

@@ -1,7 +1,8 @@
-import type { Request } from "express";
+import type { Request, Response } from "express";
 import { ipKeyGenerator, rateLimit } from "express-rate-limit";
 import { AppError } from "../errors/app-error.ts";
 import { AUTH_RATE_LIMITERS } from "../features/auth/config/redis-keys.ts";
+import type { AuthContext } from "../features/auth/types.ts";
 import { hmacHex } from "../features/auth/utils/crypto.ts";
 import { normalizeEmail } from "../features/auth/utils/identifiers.ts";
 import { createRateLimitStore } from "../lib/rate-limit-store.ts";
@@ -20,11 +21,16 @@ function emailKey(req: Request): string {
   return ipKey(req);
 }
 
+function userKey(req: Request, res: Response): string {
+  const auth = res.locals.auth as AuthContext | undefined;
+  return auth ? `user:${auth.userId}` : ipKey(req);
+}
+
 function authLimiter(
   name: string,
   windowMs: number,
   limit: number,
-  keyGenerator: (req: Request) => string,
+  keyGenerator: (req: Request, res: Response) => string,
 ) {
   return rateLimit({
     windowMs,
@@ -69,4 +75,10 @@ export const loginEmailLimit = authLimiter(
   60 * MINUTE_MS,
   20,
   emailKey,
+);
+export const twoFactorUserLimit = authLimiter(
+  AUTH_RATE_LIMITERS.twoFactorUser,
+  15 * MINUTE_MS,
+  5,
+  userKey,
 );

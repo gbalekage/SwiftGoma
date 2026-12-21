@@ -84,7 +84,12 @@ export async function createSession(
 async function readCachedSession(key: string): Promise<CachedSession | null> {
   try {
     const raw = await redis.get(key);
-    return raw ? (JSON.parse(raw) as CachedSession) : null;
+    if (!raw) return null;
+    const session = JSON.parse(raw) as Partial<CachedSession>;
+    // Entries cached before createdAt existed are treated as a cache miss.
+    return typeof session.createdAt === "number"
+      ? (session as CachedSession)
+      : null;
   } catch (err) {
     logger.warn({ err }, "Session cache read failed");
     return null;
@@ -119,6 +124,10 @@ async function deleteCachedSessions(tokenHashes: string[]): Promise<void> {
   }
 }
 
+export function forgetCachedSession(tokenHash: string): Promise<void> {
+  return deleteCachedSessions([tokenHash]);
+}
+
 async function loadSession(tokenHash: string): Promise<CachedSession | null> {
   const row = await prisma.session.findUnique({
     where: { tokenHash },
@@ -131,6 +140,7 @@ async function loadSession(tokenHash: string): Promise<CachedSession | null> {
       expiresAt: true,
       absoluteExpiresAt: true,
       revokedAt: true,
+      createdAt: true,
       user: { select: { role: true, status: true } },
       device: { select: { status: true } },
     },
@@ -150,6 +160,7 @@ async function loadSession(tokenHash: string): Promise<CachedSession | null> {
     twoFactorVerifiedAt: row.twoFactorVerifiedAt?.getTime() ?? null,
     expiresAt: row.expiresAt.getTime(),
     absoluteExpiresAt: row.absoluteExpiresAt.getTime(),
+    createdAt: row.createdAt.getTime(),
   };
 }
 
@@ -265,15 +276,27 @@ export function revokeDeviceSessions(
   return revokeWhere({ deviceId }, reason);
 }
 
-export async function markSessionTwoFactorVerified(
+/**
+ * Sets twoFactorVerifiedAt and returns the session's tokenHash. Inside a
+ * transaction, call forgetCachedSession(tokenHash) once it has committed.
+ */
+export async function setSessionTwoFactorVerified(
   sessionId: string,
-): Promise<void> {
-  const session = await prisma.session.update({
+  db: Prisma.TransactionClient = prisma,
+): Promise<string> {
+  const session = await db.session.update({
     where: { id: sessionId },
     data: { twoFactorVerifiedAt: new Date() },
     select: { tokenHash: true },
   });
-  await deleteCachedSessions([session.tokenHash]);
+  return session.tokenHash;
+}
+
+export async function markSessionTwoFactorVerified(
+  sessionId: string,
+): Promise<void> {
+  const tokenHash = await setSessionTwoFactorVerified(sessionId);
+  await forgetCachedSession(tokenHash);
 }
 
 export function isTwoFactorSatisfied(session: CachedSession): boolean {
