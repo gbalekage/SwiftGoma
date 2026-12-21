@@ -4,12 +4,13 @@ import {
   UserStatus,
   type AuthMethod,
   type SessionKind,
+  type UserRole,
 } from "../../../generated/prisma/enums.ts";
 import { logger } from "../../../lib/logger.ts";
 import { prisma } from "../../../lib/prisma.ts";
 import { redis } from "../../../lib/redis.ts";
 import {
-  SESSION_POLICY,
+  sessionPolicyFor,
   TWO_FACTOR_REQUIRED_ROLES,
 } from "../config/auth-policy.ts";
 import { AUTH_REDIS_TTL_SECONDS, authRedisKeys } from "../config/redis-keys.ts";
@@ -21,6 +22,7 @@ const TOKEN_MAX_LENGTH = 128;
 
 export interface CreateSessionInput {
   userId: string;
+  role: UserRole;
   deviceId: string;
   kind: SessionKind;
   authMethod: AuthMethod;
@@ -42,11 +44,15 @@ export function hashSessionToken(token: string): string {
 
 function computeExpiresAt(
   kind: SessionKind,
+  role: UserRole,
   now: number,
   absoluteExpiresAt: Date,
 ): Date {
   return new Date(
-    Math.min(now + SESSION_POLICY[kind].idleMs, absoluteExpiresAt.getTime()),
+    Math.min(
+      now + sessionPolicyFor(kind, role).idleMs,
+      absoluteExpiresAt.getTime(),
+    ),
   );
 }
 
@@ -55,10 +61,14 @@ export async function createSession(
   db: Prisma.TransactionClient = prisma,
 ): Promise<CreatedSession> {
   const now = Date.now();
-  const absoluteExpiresAt = new Date(
-    now + SESSION_POLICY[input.kind].absoluteMs,
+  const policy = sessionPolicyFor(input.kind, input.role);
+  const absoluteExpiresAt = new Date(now + policy.absoluteMs);
+  const expiresAt = computeExpiresAt(
+    input.kind,
+    input.role,
+    now,
+    absoluteExpiresAt,
   );
-  const expiresAt = computeExpiresAt(input.kind, now, absoluteExpiresAt);
   const token = `${TOKEN_PREFIX}${generateToken(32)}`;
 
   const session = await db.session.create({
@@ -211,6 +221,7 @@ export async function touchSession(session: CachedSession): Promise<void> {
   const now = Date.now();
   const expiresAt = computeExpiresAt(
     session.kind,
+    session.role,
     now,
     new Date(session.absoluteExpiresAt),
   );

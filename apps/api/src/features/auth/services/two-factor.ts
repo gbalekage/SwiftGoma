@@ -30,7 +30,10 @@ import type {
   AuthRequestContext,
   RequestMeta,
 } from "../utils/request-context.ts";
-import { queueSecurityEmail } from "../utils/security-email.ts";
+import {
+  notifyAdminSignIn,
+  queueSecurityEmail,
+} from "../utils/security-email.ts";
 import {
   createSession,
   forgetCachedSession,
@@ -454,6 +457,7 @@ export async function verifyPendingTwoFactor(
     const created = await createSession(
       {
         userId: user.id,
+        role: user.role,
         deviceId: consumed.deviceId,
         kind: consumed.sessionKind,
         authMethod: consumed.primaryMethod,
@@ -503,6 +507,8 @@ export async function verifyPendingTwoFactor(
       secondFactor: checked.method,
     },
   });
+
+  notifyAdminSignIn(user, consumed.deviceId);
 
   let recoveryCodesRemaining: number | null = null;
   if (checked.method === "recovery_code") {

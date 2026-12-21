@@ -82,3 +82,9 @@ export const twoFactorUserLimit = authLimiter(
   5,
   userKey,
 );
+export const adminUserLimit = authLimiter(
+  AUTH_RATE_LIMITERS.adminUser,
+  15 * MINUTE_MS,
+  300,
+  userKey,
+);

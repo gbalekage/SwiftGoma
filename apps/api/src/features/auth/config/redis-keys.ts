@@ -36,4 +36,5 @@ export const AUTH_RATE_LIMITERS = {
   loginSubject: "auth-login-subject",
   twoFactorUser: "auth-2fa-user",
   riderInvitationIp: "auth-rider-invite-ip",
+  adminUser: "admin-user",
 } as const;

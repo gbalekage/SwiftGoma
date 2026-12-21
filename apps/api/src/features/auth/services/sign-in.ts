@@ -25,6 +25,7 @@ import {
 import { createPendingTwoFactor } from "../utils/pending-two-factor.ts";
 import type { AuthRequestContext } from "../utils/request-context.ts";
 import { createSession, type CreatedSession } from "../utils/session.ts";
+import { notifyAdminSignIn } from "../utils/security-email.ts";
 
 const SIGN_IN_TARGET = { channel: "email", purpose: "sign-in" } as const;
 
@@ -216,6 +217,7 @@ export async function completePrimarySignIn(params: {
 
   const session = await createSession({
     userId: user.id,
+    role: user.role,
     deviceId: resolved.id,
     kind,
     authMethod: method,
@@ -239,6 +241,8 @@ export async function completePrimarySignIn(params: {
       newDevice: newKey !== null,
     },
   });
+
+  notifyAdminSignIn(user, resolved.id);
 
   return {
     status: "authenticated",

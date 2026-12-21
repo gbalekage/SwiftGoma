@@ -2,6 +2,7 @@ import { userInfo } from "node:os";
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
+import { recordAdminAction } from "../features/admin/utils/audit.ts";
 import { authRedisKeys } from "../features/auth/config/redis-keys.ts";
 import { recordAuthEvent } from "../features/auth/utils/auth-events.ts";
 import { normalizeEmail } from "../features/auth/utils/identifiers.ts";
@@ -107,6 +108,19 @@ try {
             where: { id: user.id },
             data: { twoFactorEnabled: false, twoFactorMethod: null },
           });
+          await recordAdminAction(
+            {
+              actorUserId: null,
+              action: "two_factor.reset_by_operator",
+              targetType: "user",
+              targetId: user.id,
+              metadata: {
+                operator: operatorName(),
+                previousMethod: user.twoFactorMethod ?? "none",
+              },
+            },
+            tx,
+          );
         });
 
         const revokedSessions = await revokeUserSessions(

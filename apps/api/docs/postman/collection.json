@@ -789,6 +789,179 @@
           ]
         }
       ]
+    },
+    {
+      "name": "Admin",
+      "description": "Admin console API. Every request needs the Origin header {{adminOrigin}} (listed in WEB_ADMIN_ORIGINS and CORS_ORIGINS): the session is in the sg_admin_session cookie, which Postman keeps.\n\nCreate the admin first, on the server: npm run admin:create -- --email admin.test@example.com --name \"Admin Test\".\n\n1. Admin - request code, put the code from the email in `otpCode`.\n2. Admin - verify code. Without 2FA the session is open but `twoFactorSetupRequired` is true: GET /admin/me answers 403 TWO_FACTOR_SETUP_REQUIRED until 2FA is on (Double authentification folder, with the Origin header instead of Authorization). With 2FA the answer is two_factor_required: the script saves `pendingToken`, then use Admin - verify TOTP.\n3. Admin - me.\n\nAdmin sessions end after 12 hours without activity and 7 days at most.",
+      "item": [
+        {
+          "name": "Admin - request code",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin", "value": "{{adminOrigin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/sign-in/email-otp",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "sign-in", "email-otp"]
+            },
+            "description": "Always 202. The code is only sent if the account exists, is active and is an admin."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 202\", () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin - verify code",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin", "value": "{{adminOrigin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"code\": \"{{otpCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/sign-in/email-otp/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "sign-in", "email-otp", "verify"]
+            },
+            "description": "200 authenticated (session cookie, `twoFactorSetupRequired`) or 200 two_factor_required (`pendingToken`, no cookie). A new-sign-in email is sent to the admin on every successful sign-in."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.status === \"two_factor_required\") {",
+                  "  pm.test(\"Pending token returned\", () => pm.expect(body.pendingToken).to.match(/^sgp_/));",
+                  "  pm.environment.set(\"pendingToken\", body.pendingToken);",
+                  "} else {",
+                  "  pm.test(\"Session cookie set\", () => pm.expect(pm.cookies.has(\"sg_admin_session\")).to.be.true);",
+                  "  pm.test(\"Admin role\", () => pm.expect(body.user.role).to.eql(\"admin\"));",
+                  "}",
+                  "pm.environment.set(\"otpCode\", \"\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin - verify TOTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin", "value": "{{adminOrigin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pendingToken\": \"{{pendingToken}}\",\n  \"code\": \"{{totpCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/two-factor/verify-totp",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "two-factor", "verify-totp"]
+            },
+            "description": "Second step for an admin with 2FA on. Sets the sg_admin_session cookie."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Session cookie set\", () => pm.expect(pm.cookies.has(\"sg_admin_session\")).to.be.true);",
+                  "pm.environment.set(\"pendingToken\", \"\");",
+                  "pm.environment.set(\"totpCode\", \"\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin - me",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Origin", "value": "{{adminOrigin}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "me"]
+            },
+            "description": "Returns `user`, `twoFactor` (`enabled`, `recoveryCodesRemaining`) and `session` (`createdAt`, `expiresAt`).\n\nErrors: 401 SESSION_INVALID, 403 TWO_FACTOR_SETUP_REQUIRED (2FA not on yet), 403 ADMIN_ONLY (buyer token, seller cookie), 403 ROLE_NOT_ALLOWED_ON_CLIENT, 429 RATE_LIMITED (300 per 15 minutes)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Admin with 2FA\", () => {",
+                  "  pm.expect(body.user.role).to.eql(\"admin\");",
+                  "  pm.expect(body.twoFactor.enabled).to.be.true;",
+                  "  pm.expect(body.twoFactor.recoveryCodesRemaining).to.be.a(\"number\");",
+                  "  pm.expect(body.session.expiresAt).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Not cacheable\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.eql(\"no-store\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin - me with buyer token (refused)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "me"]
+            },
+            "description": "A mobile buyer session must be refused with 403 ADMIN_ONLY."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"ADMIN_ONLY\", () => pm.expect(pm.response.json().error.code).to.eql(\"ADMIN_ONLY\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ]
 }

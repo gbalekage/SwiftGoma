@@ -1,7 +1,8 @@
 import { SessionKind, UserRole } from "../../../generated/prisma/enums.ts";
 import type { AuthClient } from "../types.ts";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 export const PHONE_REQUIRED_ROLES: ReadonlySet<UserRole> = new Set([
   UserRole.seller,
@@ -39,6 +40,18 @@ export const SESSION_POLICY = {
   SessionKind,
   { idleMs: number; absoluteMs: number }
 >;
+
+export const ADMIN_SESSION_POLICY = {
+  idleMs: 12 * HOUR_MS,
+  absoluteMs: 7 * DAY_MS,
+} as const;
+
+export function sessionPolicyFor(
+  kind: SessionKind,
+  role: UserRole,
+): { idleMs: number; absoluteMs: number } {
+  return role === UserRole.admin ? ADMIN_SESSION_POLICY : SESSION_POLICY[kind];
+}
 
 export const OTP_POLICY = {
   emailTtlSeconds: 10 * 60,

@@ -286,6 +286,7 @@ export async function verifySignUp(
 
   const session = await createSession({
     userId: user.id,
+    role: user.role,
     deviceId: resolved.id,
     kind: SessionKind.mobile_bearer,
     authMethod: AuthMethod.email_otp,
