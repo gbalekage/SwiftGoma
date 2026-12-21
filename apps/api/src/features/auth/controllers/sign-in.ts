@@ -48,6 +48,7 @@ export function sendSignInResult(
   res: Response,
   ctx: AuthRequestContext,
   result: SignInResult,
+  extra: Record<string, unknown> = {},
 ): void {
   const webClient = ctx.client === "mobile" ? null : ctx.client;
   if (webClient && result.deviceKey) {
@@ -59,6 +60,7 @@ export function sendSignInResult(
   if (result.status === "two_factor_required") {
     res.status(200).json({
       status: result.status,
+      ...extra,
       pendingToken: result.pendingToken,
       expiresInSeconds: result.expiresInSeconds,
       factors: result.factors,
@@ -69,6 +71,7 @@ export function sendSignInResult(
 
   const body = {
     status: result.status,
+    ...extra,
     twoFactorSetupRequired: result.twoFactorSetupRequired,
     user: result.user,
   };

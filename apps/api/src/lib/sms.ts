@@ -18,7 +18,7 @@ export class SmsError extends Error {
 }
 
 export function normalizePhone(input: string): string {
-let digits = input.replace(/[\s().-]/g, "");
+  let digits = input.replace(/[\s().-]/g, "");
   if (digits.startsWith("+")) digits = digits.slice(1);
   else if (digits.startsWith("00")) digits = digits.slice(2);
   else if (/^0\d{9}$/.test(digits)) digits = `243${digits.slice(1)}`;

@@ -48,7 +48,7 @@ export async function verifySignUpHandler(
   const result = await verifySignUp(input, device, ctx);
 
   if (!result.isNewUser) {
-    sendSignInResult(res, ctx, result);
+    sendSignInResult(res, ctx, result, { isNewUser: false });
     return;
   }
 
