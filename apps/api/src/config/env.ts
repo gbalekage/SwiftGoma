@@ -82,6 +82,11 @@ export const env = Object.freeze({
   WEB_SELLER_ORIGINS: readList("WEB_SELLER_ORIGINS"),
   WEB_ADMIN_ORIGINS: readList("WEB_ADMIN_ORIGINS"),
   AUTH_ENCRYPTION_KEY: readString("AUTH_ENCRYPTION_KEY"),
+  GOOGLE_CLIENT_IDS: readList("GOOGLE_CLIENT_IDS"),
+  APPLE_CLIENT_IDS: readList("APPLE_CLIENT_IDS"),
+  APPLE_TEAM_ID: readString("APPLE_TEAM_ID", ""),
+  APPLE_KEY_ID: readString("APPLE_KEY_ID", ""),
+  APPLE_PRIVATE_KEY: readString("APPLE_PRIVATE_KEY", "").replace(/\\n/g, "\n"),
 });
 
 if (env.INFOBIP_BASE_URL && !env.INFOBIP_API_KEY) {

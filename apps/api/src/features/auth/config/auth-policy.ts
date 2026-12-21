@@ -1,4 +1,8 @@
-import { SessionKind, UserRole } from "../../../generated/prisma/enums.ts";
+import {
+  OAuthProvider,
+  SessionKind,
+  UserRole,
+} from "../../../generated/prisma/enums.ts";
 import type { AuthClient } from "../types.ts";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -24,6 +28,20 @@ export const CLIENT_ALLOWED_ROLES: Record<AuthClient, ReadonlySet<UserRole>> = {
   seller: new Set([UserRole.seller]),
   admin: new Set([UserRole.admin]),
   mobile: new Set([UserRole.buyer, UserRole.rider]),
+};
+
+export const OAUTH_POLICY = {
+  nonceTtlSeconds: 300,
+  maxTokenAgeSeconds: 600,
+  clockToleranceSeconds: 30,
+} as const;
+
+export const OAUTH_ALLOWED_CLIENTS: Record<
+  OAuthProvider,
+  ReadonlySet<AuthClient>
+> = {
+  [OAuthProvider.google]: new Set<AuthClient>(["mobile", "seller"]),
+  [OAuthProvider.apple]: new Set<AuthClient>(["mobile"]),
 };
 
 export const SELF_SIGN_UP_ROLES: Partial<Record<AuthClient, UserRole>> = {

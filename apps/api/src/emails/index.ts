@@ -1,6 +1,8 @@
 import type { RenderedEmail } from "./layout.ts";
 import { adminWelcomeEmail } from "./templates/admin-welcome.ts";
 import { newSignInEmail } from "./templates/new-sign-in.ts";
+import { oauthLinkedEmail } from "./templates/oauth-linked.ts";
+import { oauthUnlinkedEmail } from "./templates/oauth-unlinked.ts";
 import { otpEmail } from "./templates/otp.ts";
 import { recoveryCodeUsedEmail } from "./templates/recovery-code-used.ts";
 import { twoFactorDisabledEmail } from "./templates/two-factor-disabled.ts";
@@ -15,6 +17,8 @@ const templates = {
   "two-factor-locked": twoFactorLockedEmail,
   "two-factor-disabled": twoFactorDisabledEmail,
   "admin-welcome": adminWelcomeEmail,
+  "oauth-linked": oauthLinkedEmail,
+  "oauth-unlinked": oauthUnlinkedEmail,
 };
 
 export type EmailTemplateName = keyof typeof templates;

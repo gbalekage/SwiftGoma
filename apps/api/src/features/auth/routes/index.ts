@@ -6,6 +6,14 @@ import {
   otpSendIpLimit,
   twoFactorUserLimit,
 } from "../../../middlewares/auth-rate-limit.ts";
+import {
+  appleSignInHandler,
+  googleSignInHandler,
+  linkProviderHandler,
+  listLinkedAccountsHandler,
+  oauthNonceHandler,
+  unlinkProviderHandler,
+} from "../controllers/oauth.ts";
 import { getSessionHandler, signOutHandler } from "../controllers/session.ts";
 import {
   requestEmailSignInHandler,
@@ -98,4 +106,22 @@ authRouter.post(
   requireAuth(),
   twoFactorUserLimit,
   disableTwoFactorHandler,
+);
+
+authRouter.post("/oauth/nonce", otpSendIpLimit, oauthNonceHandler);
+authRouter.post("/oauth/google", loginIpLimit, googleSignInHandler);
+authRouter.post("/oauth/apple", loginIpLimit, appleSignInHandler);
+
+authRouter.get("/linked-accounts", requireAuth(), listLinkedAccountsHandler);
+authRouter.post(
+  "/linked-accounts/:provider",
+  requireAuth(),
+  twoFactorUserLimit,
+  linkProviderHandler,
+);
+authRouter.delete(
+  "/linked-accounts/:provider",
+  requireAuth(),
+  twoFactorUserLimit,
+  unlinkProviderHandler,
 );

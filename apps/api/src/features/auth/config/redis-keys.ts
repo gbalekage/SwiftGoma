@@ -16,6 +16,7 @@ export const authRedisKeys = {
   session: (tokenHash: string) => `auth:session:${tokenHash}`,
   sessionTouch: (sessionId: string) => `auth:session-touch:${sessionId}`,
   signUp: (subject: string) => `auth:sign-up:${subject}`,
+  oauthNonce: (hash: string) => `auth:oauth-nonce:${hash}`,
 } as const;
 
 export const AUTH_REDIS_TTL_SECONDS = {

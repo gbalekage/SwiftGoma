@@ -26,7 +26,7 @@ import {
   parseEmailSignInVerify,
 } from "../validations/sign-in.ts";
 
-function signInDevice(
+export function signInDevice(
   req: Request,
   client: AuthClient,
   mobileDevice: MobileDeviceBody | null,
