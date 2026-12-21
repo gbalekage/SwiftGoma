@@ -2,6 +2,10 @@ import { env, isProduction } from "../config/env.ts";
 import { logger } from "./logger.ts";
 
 const SEND_TIMEOUT_MS = 10_000;
+const DRC_PHONE = /^243\d{9}$/;
+
+export const DRC_PHONE_HINT =
+  "Use a DRC number: +243 followed by 9 digits (or 0 followed by 9 digits)";
 
 export class SmsError extends Error {
   readonly retryable: boolean;
@@ -14,13 +18,13 @@ export class SmsError extends Error {
 }
 
 export function normalizePhone(input: string): string {
-  let digits = input.replace(/[\s().-]/g, "");
+let digits = input.replace(/[\s().-]/g, "");
   if (digits.startsWith("+")) digits = digits.slice(1);
   else if (digits.startsWith("00")) digits = digits.slice(2);
   else if (/^0\d{9}$/.test(digits)) digits = `243${digits.slice(1)}`;
 
-  if (!/^\d{8,15}$/.test(digits)) {
-    throw new SmsError("Invalid phone number", false);
+  if (!DRC_PHONE.test(digits)) {
+    throw new SmsError(`Invalid phone number. ${DRC_PHONE_HINT}`, false);
   }
   return digits;
 }

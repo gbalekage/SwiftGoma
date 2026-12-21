@@ -11,6 +11,7 @@ import {
   parseSignUpResend,
   parseSignUpVerify,
 } from "../validations/sign-up.ts";
+import { sendSignInResult } from "./sign-in.ts";
 
 export async function signUpHandler(
   req: Request,
@@ -46,9 +47,14 @@ export async function verifySignUpHandler(
   const { device, ...input } = parseSignUpVerify(req.body);
   const result = await verifySignUp(input, device, ctx);
 
-  res.status(result.isNewUser ? 201 : 200).json({
+  if (!result.isNewUser) {
+    sendSignInResult(res, ctx, result);
+    return;
+  }
+
+  res.status(201).json({
     status: "authenticated",
-    isNewUser: result.isNewUser,
+    isNewUser: true,
     twoFactorSetupRequired: result.twoFactorSetupRequired,
     user: result.user,
     session: {

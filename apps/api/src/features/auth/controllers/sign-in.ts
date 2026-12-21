@@ -44,7 +44,7 @@ function signInDevice(
   };
 }
 
-function sendSignInResult(
+export function sendSignInResult(
   res: Response,
   ctx: AuthRequestContext,
   result: SignInResult,

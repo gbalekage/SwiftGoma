@@ -32,7 +32,7 @@ function authLimiter(
     standardHeaders: "draft-8",
     legacyHeaders: false,
     store: createRateLimitStore(name),
-    passOnStoreError: true,
+    passOnStoreError: false,
     keyGenerator,
     handler: (_req, _res, next) => {
       next(

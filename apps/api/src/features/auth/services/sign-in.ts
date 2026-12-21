@@ -1,26 +1,22 @@
-import { AppError, forbidden } from "../../../errors/app-error.ts";
+import { forbidden } from "../../../errors/app-error.ts";
 import {
   AuthMethod,
   SessionKind,
   TwoFactorMethod,
-  UserStatus,
   type DevicePlatform,
-  type UserRole,
 } from "../../../generated/prisma/enums.ts";
 import { logger } from "../../../lib/logger.ts";
 import { prisma } from "../../../lib/prisma.ts";
 import { PUBLIC_USER_SELECT, type PublicUser } from "../../users/types.ts";
-import {
-  CLIENT_ALLOWED_ROLES,
-  TWO_FACTOR_REQUIRED_ROLES,
-} from "../config/auth-policy.ts";
+import { TWO_FACTOR_REQUIRED_ROLES } from "../config/auth-policy.ts";
 import type { SecondFactor } from "../types.ts";
+import { canUseApp, invalidOtp } from "../utils/access.ts";
 import { recordAuthEvent } from "../utils/auth-events.ts";
 import { resolveDevice } from "../utils/device.ts";
 import { normalizeEmail } from "../utils/identifiers.ts";
 import {
   clearOtp,
-  deliverOtp,
+  enqueueOtpEmail,
   issueOtp,
   otpSubject,
   verifyOtp,
@@ -56,22 +52,6 @@ export type SignInResult =
       deviceKey: string | null;
     };
 
-function canUseApp(
-  user: { status: UserStatus; role: UserRole },
-  ctx: AuthRequestContext,
-): boolean {
-  return (
-    user.status === UserStatus.active &&
-    CLIENT_ALLOWED_ROLES[ctx.client].has(user.role)
-  );
-}
-
-function invalidOtp(reason: string, attemptsLeft: number): AppError {
-  return new AppError(400, "INVALID_OTP", "Invalid or expired code", {
-    details: { reason, attemptsLeft },
-  });
-}
-
 function sessionKindFor(ctx: AuthRequestContext): SessionKind {
   return ctx.client === "mobile"
     ? SessionKind.mobile_bearer
@@ -104,7 +84,7 @@ export async function requestEmailSignInCode(
   const { code, expiresInMinutes } = await issueOtp(SIGN_IN_TARGET, owner);
 
   if (eligible) {
-    deliverOtp(
+    enqueueOtpEmail(
       {
         channel: "email",
         purpose: "sign-in",
@@ -125,7 +105,7 @@ export async function requestEmailSignInCode(
         }),
       )
       .catch(async (err: unknown) => {
-        logger.error({ err }, "Sign-in OTP delivery failed");
+        logger.error({ err }, "Sign-in OTP email could not be queued");
         await clearOtp(SIGN_IN_TARGET, subject).catch(() => undefined);
       });
   }

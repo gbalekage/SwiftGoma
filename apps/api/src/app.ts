@@ -1,4 +1,5 @@
 import compression from "compression";
+import * as Sentry from "@sentry/node";
 import express, { type Express, type Request, type Response } from "express";
 import helmet from "helmet";
 import { env } from "./config/env.ts";
@@ -55,4 +56,5 @@ app.use("/api", apiRateLimit);
 app.use("/api/v1", v1Router);
 
 app.use(routeNotFound);
+Sentry.setupExpressErrorHandler(app);
 app.use(errorHandler);

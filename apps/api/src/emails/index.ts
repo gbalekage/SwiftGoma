@@ -1,8 +1,10 @@
 import type { RenderedEmail } from "./layout.ts";
 import { newSignInEmail } from "./templates/new-sign-in.ts";
+import { otpEmail } from "./templates/otp.ts";
 
 const templates = {
   "new-sign-in": newSignInEmail,
+  otp: otpEmail,
 };
 
 export type EmailTemplateName = keyof typeof templates;

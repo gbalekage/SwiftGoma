@@ -1,3 +1,5 @@
+import type { JobsOptions } from "bullmq";
+import { enqueueEmail } from "../../../emails/enqueue.ts";
 import type { OtpPurpose as EmailOtpPurpose } from "../../../emails/send-otp.ts";
 import { sendOtpEmail } from "../../../emails/send-otp.ts";
 import { AppError } from "../../../errors/app-error.ts";
@@ -23,6 +25,35 @@ export const otpSubject = {
 export type OtpDelivery =
   | { channel: "email"; purpose: EmailOtpPurpose; to: string; name: string }
   | { channel: "sms"; purpose: SmsOtpPurpose; to: string };
+
+export type EmailOtpDelivery = Extract<OtpDelivery, { channel: "email" }>;
+
+const OTP_EMAIL_JOB_OPTIONS: JobsOptions = {
+  attempts: 3,
+  backoff: { type: "exponential", delay: 2_000 },
+  removeOnComplete: true,
+  removeOnFail: true,
+};
+
+export async function enqueueOtpEmail(
+  delivery: EmailOtpDelivery,
+  code: string,
+  expiresInMinutes: number,
+): Promise<void> {
+  await enqueueEmail(
+    {
+      template: "otp",
+      to: delivery.to,
+      data: {
+        name: delivery.name,
+        code,
+        purpose: delivery.purpose,
+        expiresInMinutes,
+      },
+    },
+    OTP_EMAIL_JOB_OPTIONS,
+  );
+}
 
 export interface OtpOwner {
   subject: string;
