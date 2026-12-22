@@ -78,10 +78,78 @@ export const env = Object.freeze({
     isProductionEnv ? undefined : "",
   ),
   SMS_SENDER: readString("SMS_SENDER", "SwiftGoma"),
+  AUTH_HMAC_SECRET: readString("AUTH_HMAC_SECRET"),
+  WEB_SELLER_ORIGINS: readList("WEB_SELLER_ORIGINS"),
+  WEB_ADMIN_ORIGINS: readList("WEB_ADMIN_ORIGINS"),
+  AUTH_ENCRYPTION_KEY: readString("AUTH_ENCRYPTION_KEY"),
+  GOOGLE_CLIENT_IDS: readList("GOOGLE_CLIENT_IDS"),
+  APPLE_CLIENT_IDS: readList("APPLE_CLIENT_IDS"),
+  APPLE_TEAM_ID: readString("APPLE_TEAM_ID", ""),
+  APPLE_KEY_ID: readString("APPLE_KEY_ID", ""),
+  APPLE_PRIVATE_KEY: readString("APPLE_PRIVATE_KEY", "").replace(/\\n/g, "\n"),
+  WEBAUTHN_RP_ID: readString("WEBAUTHN_RP_ID", ""),
+  WEBAUTHN_ORIGINS: readList("WEBAUTHN_ORIGINS"),
 });
 
 if (env.INFOBIP_BASE_URL && !env.INFOBIP_API_KEY) {
   errors.push("INFOBIP_API_KEY is required when INFOBIP_BASE_URL is set");
+}
+
+if (env.AUTH_HMAC_SECRET && env.AUTH_HMAC_SECRET.length < 32) {
+  errors.push("AUTH_HMAC_SECRET must be at least 32 characters");
+}
+
+if (
+  env.AUTH_ENCRYPTION_KEY &&
+  Buffer.from(env.AUTH_ENCRYPTION_KEY, "base64url").length !== 32
+) {
+  errors.push("AUTH_ENCRYPTION_KEY must be 32 bytes encoded in base64url");
+}
+
+for (const origin of [...env.WEB_SELLER_ORIGINS, ...env.WEB_ADMIN_ORIGINS]) {
+  if (!env.CORS_ORIGINS.includes(origin)) {
+    errors.push(`Web origin ${origin} must also be listed in CORS_ORIGINS`);
+  }
+}
+
+const ANDROID_ORIGIN_PREFIX = "android:apk-key-hash:";
+
+if (Boolean(env.WEBAUTHN_RP_ID) !== env.WEBAUTHN_ORIGINS.length > 0) {
+  errors.push("WEBAUTHN_RP_ID and WEBAUTHN_ORIGINS must be set together");
+}
+
+for (const origin of env.WEBAUTHN_ORIGINS) {
+  if (origin.startsWith(ANDROID_ORIGIN_PREFIX)) {
+    if (origin.length === ANDROID_ORIGIN_PREFIX.length) {
+      errors.push(`WebAuthn origin ${origin} is missing the APK key hash`);
+    }
+    continue;
+  }
+  let url: URL;
+  try {
+    url = new URL(origin);
+  } catch {
+    errors.push(`WebAuthn origin ${origin} is not a valid URL`);
+    continue;
+  }
+  if (url.origin !== origin) {
+    errors.push(
+      `WebAuthn origin ${origin} must be an origin only (no path, no trailing slash)`,
+    );
+    continue;
+  }
+  const isLocalhost = url.hostname === "localhost";
+  if (url.protocol !== "https:" && !(isLocalhost && url.protocol === "http:")) {
+    errors.push(
+      `WebAuthn origin ${origin} must use https (http only for localhost)`,
+    );
+  }
+  const rpId = env.WEBAUTHN_RP_ID;
+  if (rpId && url.hostname !== rpId && !url.hostname.endsWith(`.${rpId}`)) {
+    errors.push(
+      `WebAuthn origin ${origin} must be ${rpId} or a subdomain of it`,
+    );
+  }
 }
 
 if (errors.length > 0) {

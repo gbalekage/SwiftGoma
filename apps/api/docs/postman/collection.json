@@ -1,0 +1,2162 @@
+{
+  "info": {
+    "_postman_id": "6f1c2a8e-3b7d-4c51-9a0e-2d4f8b1c7e01",
+    "name": "SwiftGoma API",
+    "description": "SwiftGoma API (apps/api).\n\nUse with the \"SwiftGoma - Local\" environment.\n\nSign-up flow (mobile client, buyer role):\n1. Auth > Sign-up > Start sign-up: sends a 6-digit code by email.\n2. Put the code in the `otpCode` environment variable.\n3. Auth > Sign-up > Verify sign-up: creates the account and saves `sessionToken` and `deviceKey`.\n\nTwo-factor authentication: see the Auth > Double authentification folder.\n\nRequests without an Origin header are treated as the mobile client. Limits: 60 s between codes for the same email, and 6 code requests per email per hour.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "System",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "Liveness check. Always 200 while the process is running."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Status ok\", () => pm.expect(pm.response.json().status).to.eql(\"ok\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Ready",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ready",
+              "host": ["{{baseUrl}}"],
+              "path": ["ready"]
+            },
+            "description": "Readiness check: Redis and PostgreSQL. 200 when both are up, 503 otherwise."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Redis and database are up\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.redis).to.eql(\"up\");",
+                  "  pm.expect(body.database).to.eql(\"up\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "API v1 version",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1"]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Version v1\", () => {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().version).to.eql(\"v1\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Auth",
+      "item": [
+        {
+          "name": "Sign-up",
+          "item": [
+            {
+              "name": "Start sign-up",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{email}}\",\n  \"name\": \"{{name}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sign-up",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sign-up"]
+                },
+                "description": "Sends a 6-digit code to `email`. Always answers 202 (it does not reveal whether the email already has an account). If the account exists and can use the mobile app, a sign-in code is sent instead.\n\nBody:\n- `email`: required, max 254\n- `name`: required, 2-80 letters, spaces, apostrophes, dots or hyphens\n\nErrors: 400 VALIDATION_ERROR, 403 SIGN_UP_NOT_ALLOWED (web origin), 403 ORIGIN_NOT_ALLOWED, 429 OTP_COOLDOWN, 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 202\", () => pm.response.to.have.status(202));",
+                      "pm.test(\"Returns expiry and resend delay\", () => {",
+                      "  const body = pm.response.json();",
+                      "  pm.expect(body.expiresInMinutes).to.be.a(\"number\");",
+                      "  pm.expect(body.resendAfterSeconds).to.be.a(\"number\");",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Resend sign-up code",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{email}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sign-up/resend",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sign-up", "resend"]
+                },
+                "description": "Sends a new code (the previous one stops working). Wait 60 s after the last code or you get 429 OTP_COOLDOWN with `details.retryAfterSeconds`."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 202\", () => pm.response.to.have.status(202));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Verify sign-up",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{email}}\",\n  \"code\": \"{{otpCode}}\",\n  \"device\": {\n    \"platform\": \"{{devicePlatform}}\",\n    \"key\": \"{{deviceKey}}\",\n    \"name\": \"{{deviceName}}\"\n  }\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sign-up/verify",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sign-up", "verify"]
+                },
+                "description": "Checks the code, creates the buyer account (201) or signs in the existing one (200), and opens a mobile bearer session. An existing account answers with `isNewUser: false`. If it has two-factor authentication on, the answer is 200 two_factor_required with a `pendingToken` (saved by the script): continue with Double authentification > Verify TOTP.\n\nBody:\n- `email`, `code` (6 digits)\n- `device.platform`: `ios` or `android`\n- `device.key`: optional. Leave empty on first use; the response then returns a new `deviceKey` to send next time.\n- `device.name`: optional, max 100\n\nThe test script saves `session.token` to `sessionToken` and `deviceKey` to `deviceKey`.\n\nErrors: 400 VALIDATION_ERROR, 400 INVALID_OTP (`details.reason`: invalid | expired | locked, `details.attemptsLeft`), 403 ROLE_NOT_ALLOWED_ON_CLIENT, 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200 or 201\", () => pm.expect(pm.response.code).to.be.oneOf([200, 201]));",
+                      "",
+                      "const body = pm.response.json();",
+                      "",
+                      "if (body.status === \"two_factor_required\") {",
+                      "  pm.test(\"Pending token returned\", () => pm.expect(body.pendingToken).to.match(/^sgp_/));",
+                      "  pm.environment.set(\"pendingToken\", body.pendingToken);",
+                      "} else {",
+                      "  pm.test(\"Authenticated with a session token\", () => {",
+                      "    pm.expect(body.status).to.eql(\"authenticated\");",
+                      "    pm.expect(body.session.token).to.match(/^swg_/);",
+                      "    pm.expect(body.user.email).to.eql(pm.environment.get(\"email\").trim().toLowerCase());",
+                      "  });",
+                      "}",
+                      "",
+                      "if (body.session && body.session.token) {",
+                      "  pm.environment.set(\"sessionToken\", body.session.token);",
+                      "}",
+                      "if (body.deviceKey) {",
+                      "  pm.environment.set(\"deviceKey\", body.deviceKey);",
+                      "}",
+                      "pm.environment.set(\"otpCode\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Start sign-up from seller web (refused)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Origin", "value": "{{sellerOrigin}}" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{email}}\",\n  \"name\": \"{{name}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sign-up",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sign-up"]
+                },
+                "description": "Self sign-up is mobile only. With an Origin from WEB_SELLER_ORIGINS the API answers 403 SIGN_UP_NOT_ALLOWED. `sellerOrigin` must be listed in both WEB_SELLER_ORIGINS and CORS_ORIGINS."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 403\", () => pm.response.to.have.status(403));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Sign-in (email + code)",
+          "item": [
+            {
+              "name": "Mobile - request code",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{email}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sign-in/email-otp",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sign-in", "email-otp"]
+                },
+                "description": "Always 202. The email is only sent if the account exists, is active and is a buyer or rider."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 202\", () => pm.response.to.have.status(202));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - verify code",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{email}}\",\n  \"code\": \"{{otpCode}}\",\n  \"device\": {\n    \"platform\": \"{{devicePlatform}}\",\n    \"key\": \"{{deviceKey}}\",\n    \"name\": \"{{deviceName}}\"\n  }\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sign-in/email-otp/verify",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "sign-in",
+                    "email-otp",
+                    "verify"
+                  ]
+                },
+                "description": "200 authenticated (token + optional deviceKey) or 200 two_factor_required (pendingToken)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "if (body.session && body.session.token) pm.environment.set(\"sessionToken\", body.session.token);",
+                      "if (body.deviceKey) pm.environment.set(\"deviceKey\", body.deviceKey);",
+                      "if (body.pendingToken) pm.environment.set(\"pendingToken\", body.pendingToken);",
+                      "pm.environment.set(\"otpCode\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Admin web - request code",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Origin", "value": "{{adminOrigin}}" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{adminEmail}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sign-in/email-otp",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sign-in", "email-otp"]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 202\", () => pm.response.to.have.status(202));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Admin web - verify code",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Origin", "value": "{{adminOrigin}}" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"code\": \"{{otpCode}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sign-in/email-otp/verify",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "sign-in",
+                    "email-otp",
+                    "verify"
+                  ]
+                },
+                "description": "No token in the body: the session is in the sg_admin_session cookie (Postman keeps it). If the admin already has two-factor authentication on, the answer is two_factor_required with a `pendingToken` (saved by the script) and no cookie: continue with the Double authentification requests, adding the Origin header."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "if (body.status === \"two_factor_required\") {",
+                      "  pm.test(\"Pending token returned\", () => pm.expect(body.pendingToken).to.match(/^sgp_/));",
+                      "  pm.environment.set(\"pendingToken\", body.pendingToken);",
+                      "} else {",
+                      "  pm.test(\"Session cookie set\", () => pm.expect(pm.cookies.has(\"sg_admin_session\")).to.be.true);",
+                      "  pm.test(\"No token in body\", () => pm.expect(body.session.token).to.be.undefined);",
+                      "}",
+                      "pm.environment.set(\"otpCode\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Session",
+          "item": [
+            {
+              "name": "Mobile - current session",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/session",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "session"]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - sign out",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sign-out",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sign-out"]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Admin web - current session",
+              "request": {
+                "method": "GET",
+                "header": [{ "key": "Origin", "value": "{{adminOrigin}}" }],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/session",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "session"]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"2FA setup required for admin\", () => pm.expect(pm.response.json().twoFactorSetupRequired).to.be.true);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Admin web - sign out",
+              "request": {
+                "method": "POST",
+                "header": [{ "key": "Origin", "value": "{{adminOrigin}}" }],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sign-out",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sign-out"]
+                }
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Double authentification",
+          "description": "TOTP two-factor authentication, mobile buyer flow (Bearer token). For an admin or seller, add the Origin header ({{adminOrigin}} or {{sellerOrigin}}) and remove Authorization: the session is in the cookie.\n\nEnable:\n1. Sign in (Sign-in > Mobile - verify code) so `sessionToken` is set. Setup needs a session under 15 minutes old.\n2. Start TOTP setup, then add `totpUri` (or `secret`) to an authenticator app.\n3. Put the 6-digit code from the app in `totpCode`, then Confirm TOTP setup. The script keeps one recovery code in `recoveryCode`.\n\nSign in with 2FA:\n4. Sign-in > Mobile - request code, then Mobile - verify code: the answer is two_factor_required and the script saves `pendingToken`.\n5. Verify TOTP (new code in `totpCode`) or Verify recovery code.\n\nEach TOTP code works once: wait for the next code in the app (30 s) before filling `totpCode` again.",
+          "item": [
+            {
+              "name": "Mobile - start TOTP setup",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/two-factor/totp/setup",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "two-factor", "totp", "setup"]
+                },
+                "description": "Creates a new TOTP secret (it replaces an unconfirmed one) and returns it once. Add `totpUri` to an authenticator app, or type `secret` by hand. Confirm it within `expiresInSeconds` (900).\n\nErrors: 401 SESSION_INVALID, 403 REAUTH_REQUIRED (session older than 15 minutes: sign in again), 409 TWO_FACTOR_ALREADY_ENABLED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Returns an otpauth URI and a secret\", () => {",
+                      "  const body = pm.response.json();",
+                      "  pm.expect(body.totpUri).to.match(/^otpauth:\\/\\/totp\\//);",
+                      "  pm.expect(body.secret).to.match(/^[A-Z2-7]+$/);",
+                      "  pm.expect(body.expiresInSeconds).to.eql(900);",
+                      "});",
+                      "pm.test(\"Not cacheable\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.eql(\"no-store\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - confirm TOTP setup",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"{{totpCode}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/two-factor/totp/confirm",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "two-factor", "totp", "confirm"]
+                },
+                "description": "Checks the first code from the app and turns 2FA on. Returns 10 recovery codes, shown only this once. The current session stays signed in; every other session is signed out.\n\nBody: `code`, 6 digits (spaces allowed).\n\nErrors: 400 VALIDATION_ERROR, 400 INVALID_TWO_FACTOR_CODE, 409 TWO_FACTOR_SETUP_NOT_STARTED, 410 TWO_FACTOR_SETUP_EXPIRED, 429 RATE_LIMITED (5 tries per 15 minutes)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"2FA is on with 10 recovery codes\", () => {",
+                      "  pm.expect(body.user.twoFactorEnabled).to.be.true;",
+                      "  pm.expect(body.user.twoFactorMethod).to.eql(\"totp\");",
+                      "  pm.expect(body.recoveryCodes).to.have.lengthOf(10);",
+                      "});",
+                      "if (Array.isArray(body.recoveryCodes) && body.recoveryCodes.length > 0) {",
+                      "  pm.environment.set(\"recoveryCode\", body.recoveryCodes[0]);",
+                      "}",
+                      "pm.environment.set(\"totpCode\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Verify TOTP (after sign-in)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"pendingToken\": \"{{pendingToken}}\",\n  \"code\": \"{{totpCode}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/two-factor/verify-totp",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "two-factor", "verify-totp"]
+                },
+                "description": "Second sign-in step. No session needed: send the `pendingToken` from the two_factor_required answer and a code from the app. Returns the same body as the email sign-in (token on mobile, cookie on the web).\n\nThe pending token is valid 10 minutes and allows 5 wrong codes. After 10 wrong codes in an hour across sign-ins, 2FA is locked for 30 minutes and an email is sent.\n\nErrors: 400 INVALID_TWO_FACTOR_CODE (`details.attemptsLeft`), 400 TWO_FACTOR_CLIENT_MISMATCH, 400 TWO_FACTOR_FACTOR_NOT_ALLOWED, 401 TWO_FACTOR_PENDING_INVALID, 403 ROLE_NOT_ALLOWED_ON_CLIENT, 423 TWO_FACTOR_LOCKED (`details.retryAfterSeconds`), 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"Authenticated\", () => pm.expect(body.status).to.eql(\"authenticated\"));",
+                      "if (body.session && body.session.token) pm.environment.set(\"sessionToken\", body.session.token);",
+                      "pm.environment.set(\"pendingToken\", \"\");",
+                      "pm.environment.set(\"totpCode\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Verify recovery code (after sign-in)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"pendingToken\": \"{{pendingToken}}\",\n  \"code\": \"{{recoveryCode}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/two-factor/verify-recovery-code",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "two-factor",
+                    "verify-recovery-code"
+                  ]
+                },
+                "description": "Same as Verify TOTP, with a recovery code instead (10 characters, dashes and spaces allowed). Each recovery code works once. The answer adds `recoveryCodesRemaining`, and an email tells the account owner a recovery code was used.\n\nErrors: same as Verify TOTP."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"Authenticated with remaining count\", () => {",
+                      "  pm.expect(body.status).to.eql(\"authenticated\");",
+                      "  pm.expect(body.recoveryCodesRemaining).to.be.a(\"number\");",
+                      "});",
+                      "if (body.session && body.session.token) pm.environment.set(\"sessionToken\", body.session.token);",
+                      "pm.environment.set(\"pendingToken\", \"\");",
+                      "pm.environment.set(\"recoveryCode\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - 2FA status",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/two-factor/status",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "two-factor", "status"]
+                },
+                "description": "Returns `enabled`, `method`, `required` (true for seller, admin and rider) and `recoveryCodesRemaining`.\n\nErrors: 401 SESSION_INVALID, 403 TWO_FACTOR_SETUP_REQUIRED (seller, admin or rider without 2FA: use GET /auth/session instead)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Status fields\", () => {",
+                      "  const body = pm.response.json();",
+                      "  pm.expect(body.enabled).to.be.a(\"boolean\");",
+                      "  pm.expect(body.required).to.be.a(\"boolean\");",
+                      "  pm.expect(body.recoveryCodesRemaining).to.be.a(\"number\");",
+                      "});"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - regenerate recovery codes",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"{{totpCode}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/two-factor/recovery-codes/regenerate",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "two-factor",
+                    "recovery-codes",
+                    "regenerate"
+                  ]
+                },
+                "description": "Replaces all recovery codes with 10 new ones; the old codes stop working. Needs a fresh code from the app (recovery codes are not accepted here).\n\nErrors: 400 INVALID_TWO_FACTOR_CODE (`details.attemptsLeft`), 409 TWO_FACTOR_NOT_ENABLED, 423 TWO_FACTOR_LOCKED, 429 RATE_LIMITED (5 tries per 15 minutes)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"10 new recovery codes\", () => pm.expect(body.recoveryCodes).to.have.lengthOf(10));",
+                      "if (Array.isArray(body.recoveryCodes) && body.recoveryCodes.length > 0) {",
+                      "  pm.environment.set(\"recoveryCode\", body.recoveryCodes[0]);",
+                      "}",
+                      "pm.environment.set(\"totpCode\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - disable 2FA (buyer only)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"{{totpCode}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/two-factor/disable",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "two-factor", "disable"]
+                },
+                "description": "Turns 2FA off and deletes the secret and recovery codes. Buyers only. `code` is a fresh 6-digit code from the app or a recovery code. Every other session is signed out.\n\nErrors: 400 VALIDATION_ERROR, 400 INVALID_TWO_FACTOR_CODE, 403 TWO_FACTOR_REQUIRED_FOR_ROLE (seller, admin, rider), 409 TWO_FACTOR_NOT_ENABLED, 423 TWO_FACTOR_LOCKED, 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"2FA is off\", () => {",
+                      "  const user = pm.response.json().user;",
+                      "  pm.expect(user.twoFactorEnabled).to.be.false;",
+                      "  pm.expect(user.twoFactorMethod).to.be.null;",
+                      "});",
+                      "pm.environment.set(\"totpCode\", \"\");",
+                      "pm.environment.set(\"recoveryCode\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Google et Apple",
+          "description": "Sign in with Google or Apple. The mobile app gets the identity token from the Google or Apple SDK; Postman cannot, so paste it by hand.\n\n1. Get a nonce: the script saves it in `oauthNonce`. It is valid 5 minutes and works once.\n2. In the app (or a test build), start Google or Apple sign-in with that nonce. Google: pass the nonce as is. Apple: pass SHA-256(nonce) as the request nonce.\n3. Paste the token in `googleIdToken` or `appleIdentityToken` (and the Apple `authorizationCode` in `appleAuthorizationCode`, optional), then send the request within 10 minutes of the token being issued.\n\nOnly buyers can create an account with Google or Apple, on the mobile client. Sellers and riders must link the provider first from their settings (Linked accounts). Apple is mobile only, Google is mobile and seller web. The admin client refuses both. Two-factor authentication applies as with the email code.\n\nEvery request needs a new nonce.",
+          "item": [
+            {
+              "name": "Get nonce",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/oauth/nonce",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "oauth", "nonce"]
+                },
+                "description": "Returns `nonce` and `expiresInSeconds` (300)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"Nonce returned\", () => {",
+                      "  pm.expect(body.nonce).to.be.a(\"string\");",
+                      "  pm.expect(body.expiresInSeconds).to.eql(300);",
+                      "});",
+                      "pm.environment.set(\"oauthNonce\", body.nonce);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - sign in with Google",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idToken\": \"{{googleIdToken}}\",\n  \"nonce\": \"{{oauthNonce}}\",\n  \"device\": {\n    \"platform\": \"{{devicePlatform}}\",\n    \"key\": \"{{deviceKey}}\",\n    \"name\": \"{{deviceName}}\"\n  }\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/oauth/google",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "oauth", "google"]
+                },
+                "description": "200 authenticated (with `isNewUser`) or 200 two_factor_required (`pendingToken`). An unknown verified email creates a buyer account; a buyer with the same email is linked automatically.\n\nErrors: 400 OAUTH_NONCE_INVALID, 401 OAUTH_TOKEN_INVALID, 400 OAUTH_EMAIL_UNVERIFIED, 400 OAUTH_EMAIL_MISSING, 409 OAUTH_LINK_REQUIRED, 403 OAUTH_PROVIDER_NOT_ALLOWED, 403 ROLE_NOT_ALLOWED_ON_CLIENT, 503 OAUTH_NOT_CONFIGURED, 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"isNewUser returned\", () => pm.expect(body.isNewUser).to.be.a(\"boolean\"));",
+                      "if (body.session && body.session.token) pm.environment.set(\"sessionToken\", body.session.token);",
+                      "if (body.deviceKey) pm.environment.set(\"deviceKey\", body.deviceKey);",
+                      "if (body.pendingToken) pm.environment.set(\"pendingToken\", body.pendingToken);",
+                      "pm.environment.set(\"oauthNonce\", \"\");",
+                      "pm.environment.set(\"googleIdToken\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - sign in with Apple",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"identityToken\": \"{{appleIdentityToken}}\",\n  \"authorizationCode\": \"{{appleAuthorizationCode}}\",\n  \"nonce\": \"{{oauthNonce}}\",\n  \"name\": \"{{name}}\",\n  \"device\": {\n    \"platform\": \"ios\",\n    \"key\": \"{{deviceKey}}\",\n    \"name\": \"{{deviceName}}\"\n  }\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/oauth/apple",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "oauth", "apple"]
+                },
+                "description": "Same as Google. Apple only shares the email and name on the first sign-in: send `name` from the Apple SDK then. `authorizationCode` is optional; when sent, the API keeps an Apple refresh token (encrypted) so the link can be revoked later.\n\nErrors: same as Google."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"isNewUser returned\", () => pm.expect(body.isNewUser).to.be.a(\"boolean\"));",
+                      "if (body.session && body.session.token) pm.environment.set(\"sessionToken\", body.session.token);",
+                      "if (body.deviceKey) pm.environment.set(\"deviceKey\", body.deviceKey);",
+                      "if (body.pendingToken) pm.environment.set(\"pendingToken\", body.pendingToken);",
+                      "pm.environment.set(\"oauthNonce\", \"\");",
+                      "pm.environment.set(\"appleIdentityToken\", \"\");",
+                      "pm.environment.set(\"appleAuthorizationCode\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Seller web - sign in with Google",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Origin", "value": "{{sellerOrigin}}" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idToken\": \"{{googleIdToken}}\",\n  \"nonce\": \"{{oauthNonce}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/oauth/google",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "oauth", "google"]
+                },
+                "description": "Sellers only, and only once Google is linked to the account. The session goes in the seller cookie. Unknown email: 404 ACCOUNT_NOT_FOUND (no account is created). Not linked: 409 OAUTH_LINK_REQUIRED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "if (body.pendingToken) pm.environment.set(\"pendingToken\", body.pendingToken);",
+                      "pm.environment.set(\"oauthNonce\", \"\");",
+                      "pm.environment.set(\"googleIdToken\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - linked accounts",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/linked-accounts",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "linked-accounts"]
+                },
+                "description": "Returns `accounts`: [{ provider, email, createdAt, lastUsedAt }]."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Accounts list\", () => pm.expect(pm.response.json().accounts).to.be.an(\"array\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - link Google",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" },
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"idToken\": \"{{googleIdToken}}\",\n  \"nonce\": \"{{oauthNonce}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/linked-accounts/google",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "linked-accounts", "google"]
+                },
+                "description": "Links Google to the signed-in account. Needs a session under 15 minutes old. For Apple, use /linked-accounts/apple with `identityToken` and optional `authorizationCode`.\n\nErrors: 403 REAUTH_REQUIRED, 409 OAUTH_ACCOUNT_IN_USE, 409 OAUTH_PROVIDER_ALREADY_LINKED, 400 OAUTH_NONCE_INVALID, 401 OAUTH_TOKEN_INVALID, 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                      "pm.test(\"Google linked\", () => pm.expect(pm.response.json().account.provider).to.eql(\"google\"));",
+                      "pm.environment.set(\"oauthNonce\", \"\");",
+                      "pm.environment.set(\"googleIdToken\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - unlink Google",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/linked-accounts/google",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "linked-accounts", "google"]
+                },
+                "description": "Removes the link. For Apple, the stored refresh token is revoked at Apple first. Errors: 404 OAUTH_PROVIDER_NOT_LINKED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Passkeys",
+          "description": "Passkeys (WebAuthn, discoverable, user verification required). Needs WEBAUTHN_RP_ID and WEBAUTHN_ORIGINS, otherwise 503 PASSKEY_NOT_CONFIGURED.\n\nPostman cannot create WebAuthn responses: the verify requests (register, sign-in, reauth) must be tested from a browser or the mobile app. To replay one here, paste the JSON returned by navigator.credentials.create/get (as JSON) in `passkeyResponse` and send it within the challenge lifetime (5 min, 2 min for reauth). Each challenge works once.\n\nAdding or deleting a passkey needs a session younger than 15 minutes or a passkey reauth in the last 5 minutes, otherwise 403 REAUTH_REQUIRED (details.methods).",
+          "item": [
+            {
+              "name": "Register - options",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/passkeys/register/options",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "passkeys",
+                    "register",
+                    "options"
+                  ]
+                },
+                "description": "Returns `challengeId` and `options` (pass them to navigator.credentials.create). Errors: 403 REAUTH_REQUIRED, 409 PASSKEY_LIMIT_REACHED (10 max), 503 PASSKEY_NOT_CONFIGURED, 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "pm.test(\"Challenge returned\", () => pm.expect(body.challengeId).to.be.a(\"string\"));",
+                      "pm.environment.set(\"passkeyChallengeId\", body.challengeId);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Register - verify (browser only)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"challengeId\": \"{{passkeyChallengeId}}\",\n  \"name\": \"{{passkeyName}}\",\n  \"response\": {{passkeyResponse}}\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/passkeys/register/verify",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "passkeys",
+                    "register",
+                    "verify"
+                  ]
+                },
+                "description": "201 `{ passkey: { id, name, deviceType, backedUp, createdAt } }`. Errors: 400 PASSKEY_CHALLENGE_INVALID, 400 PASSKEY_VERIFICATION_FAILED, 409 PASSKEY_ALREADY_REGISTERED, 409 PASSKEY_LIMIT_REACHED, 403 REAUTH_REQUIRED."
+              }
+            },
+            {
+              "name": "Sign-in - options",
+              "request": {
+                "method": "POST",
+                "header": [],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/passkeys/sign-in/options",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "passkeys",
+                    "sign-in",
+                    "options"
+                  ]
+                },
+                "description": "No email needed. Returns `challengeId` and `options` (empty allowCredentials)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.environment.set(\"passkeyChallengeId\", pm.response.json().challengeId);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Mobile - sign-in verify (browser or app only)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"challengeId\": \"{{passkeyChallengeId}}\",\n  \"response\": {{passkeyResponse}},\n  \"device\": {\n    \"platform\": \"{{devicePlatform}}\",\n    \"key\": \"{{deviceKey}}\",\n    \"name\": \"{{deviceName}}\"\n  }\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/passkeys/sign-in/verify",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "passkeys", "sign-in", "verify"]
+                },
+                "description": "200 authenticated. Counts as two-factor when the account already has TOTP 2FA; a seller/rider/admin without 2FA gets twoFactorSetupRequired true. Errors: 400 PASSKEY_CHALLENGE_INVALID, 401 PASSKEY_VERIFICATION_FAILED, 401 PASSKEY_COUNTER_ERROR, 403 ROLE_NOT_ALLOWED_ON_CLIENT."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "const body = pm.response.json();",
+                      "if (body.session && body.session.token) pm.environment.set(\"sessionToken\", body.session.token);",
+                      "if (body.deviceKey) pm.environment.set(\"deviceKey\", body.deviceKey);",
+                      "pm.environment.set(\"passkeyResponse\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Reauth - options",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"purpose\": \"reauth\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/passkeys/reauth/options",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "passkeys", "reauth", "options"]
+                },
+                "description": "Body `{ \"purpose\": \"reauth\" }` or `{ \"purpose\": \"confirm\", \"action\": \"payout\", \"referenceId\": \"{{sensitiveReferenceId}}\" }`. Errors: 404 PASSKEY_NOT_FOUND (no passkey), 409 SENSITIVE_ACTION_ALREADY_CONFIRMED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.environment.set(\"passkeyChallengeId\", pm.response.json().challengeId);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Reauth - verify (browser only)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"challengeId\": \"{{passkeyChallengeId}}\",\n  \"response\": {{passkeyResponse}}\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/passkeys/reauth/verify",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "passkeys", "reauth", "verify"]
+                },
+                "description": "reauth: `{ reauthenticatedUntil }` (5 min). confirm: `{ confirmationId }`. Errors: 400 PASSKEY_CHALLENGE_INVALID, 400 PASSKEY_VERIFICATION_FAILED, 401 PASSKEY_COUNTER_ERROR, 409 SENSITIVE_ACTION_ALREADY_CONFIRMED."
+              }
+            },
+            {
+              "name": "List passkeys",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/passkeys",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "passkeys"]
+                },
+                "description": "`{ passkeys: [{ id, name, deviceType, backedUp, createdAt, lastUsedAt }] }`. Never contains the public key or credential ID."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const { passkeys } = pm.response.json();",
+                      "pm.test(\"No key material\", () => passkeys.forEach((p) => {",
+                      "  pm.expect(p).to.not.have.property(\"publicKey\");",
+                      "  pm.expect(p).to.not.have.property(\"credentialId\");",
+                      "}));",
+                      "if (passkeys.length > 0) pm.environment.set(\"passkeyId\", passkeys[0].id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Rename passkey",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"{{passkeyName}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/passkeys/{{passkeyId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "passkeys", "{{passkeyId}}"]
+                },
+                "description": "Name: 1 to 50 characters. Errors: 404 PASSKEY_NOT_FOUND."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Delete passkey",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/passkeys/{{passkeyId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "passkeys", "{{passkeyId}}"]
+                },
+                "description": "204. Errors: 403 REAUTH_REQUIRED, 404 PASSKEY_NOT_FOUND."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Mot de passe",
+          "description": "Optional password sign-in, for every role on every client (canUseApp applies). The email code always stays available. No password at sign-up: set it from the settings (POST /password) or with a reset.\n\nA correct password then goes through two-factor exactly like an email code. A reset never signs in and signs out every device.\n\nLocks: 10 wrong passwords on one email in 15 min block password sign-in for that email for 15 min (429 PASSWORD_SIGN_IN_LOCKED, even for an unknown email; one password-locked email per lock). 5 wrong current passwords (change or reauth) in 15 min give 423 PASSWORD_LOCKED for 15 min.\n\nVariables `password`, `currentPassword`, `newPassword` and `resetCode` are secrets: fill them by hand, never commit values.",
+          "item": [
+            {
+              "name": "Mobile - sign in with password",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"device\": {\n    \"platform\": \"{{devicePlatform}}\",\n    \"key\": \"{{deviceKey}}\",\n    \"name\": \"{{deviceName}}\"\n  }\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/password/sign-in",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "password", "sign-in"]
+                },
+                "description": "200 authenticated or 200 two_factor_required (pendingToken). Errors: 401 INVALID_CREDENTIALS (wrong password, unknown email or no password: same answer), 429 PASSWORD_SIGN_IN_LOCKED (details.retryAfterSeconds), 403 ROLE_NOT_ALLOWED_ON_CLIENT, 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "if (body.session && body.session.token) pm.environment.set(\"sessionToken\", body.session.token);",
+                      "if (body.deviceKey) pm.environment.set(\"deviceKey\", body.deviceKey);",
+                      "if (body.pendingToken) pm.environment.set(\"pendingToken\", body.pendingToken);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Reset - request code",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{email}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/password/reset/request",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "password", "reset", "request"]
+                },
+                "description": "Always 200 `{ expiresInMinutes }`. The code is emailed only to an active, verified account allowed on this client. Put it in `resetCode`. Errors: 429 OTP_COOLDOWN, 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Reset - confirm",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"email\": \"{{email}}\",\n  \"code\": \"{{resetCode}}\",\n  \"newPassword\": \"{{newPassword}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/password/reset/confirm",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "password", "reset", "confirm"]
+                },
+                "description": "200 `{ ok: true }`, no session: every session is revoked and the locks are cleared. Sign in again afterwards. Errors: 400 INVALID_OTP (details.attemptsLeft), 400 WEAK_PASSWORD (details.reason)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.environment.set(\"resetCode\", \"\");",
+                      "pm.environment.set(\"sessionToken\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Reauth with password",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"password\": \"{{password}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/password/reauth",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "password", "reauth"]
+                },
+                "description": "200 `{ reauthenticatedUntil }` (5 min). Not accepted to confirm a payout or refund. Errors: 401 INVALID_CREDENTIALS, 409 PASSWORD_NOT_SET, 423 PASSWORD_LOCKED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Password status",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/password",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "password"]
+                },
+                "description": "`{ hasPassword, changedAt }`."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"hasPassword returned\", () => pm.expect(pm.response.json().hasPassword).to.be.a(\"boolean\"));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Set password",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"newPassword\": \"{{newPassword}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/password",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "password"]
+                },
+                "description": "200 `{ hasPassword: true, changedAt }`. Needs a session younger than 15 min or a recent reauth. Errors: 403 REAUTH_REQUIRED (details.methods), 409 PASSWORD_ALREADY_SET, 400 WEAK_PASSWORD."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Change password",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"currentPassword\": \"{{currentPassword}}\",\n  \"newPassword\": \"{{newPassword}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/password",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "password"]
+                },
+                "description": "200 `{ hasPassword: true, changedAt }`. Other sessions are revoked; this one stays and counts as reauthenticated for 5 min. Errors: 401 INVALID_CREDENTIALS, 409 PASSWORD_NOT_SET, 423 PASSWORD_LOCKED, 400 WEAK_PASSWORD (same_as_current…)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Remove password",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/password",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "password"]
+                },
+                "description": "204. Password sign-in stops working; the email code stays available. Errors: 403 REAUTH_REQUIRED, 409 PASSWORD_NOT_SET."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Sessions",
+          "description": "Sessions of the signed-in user, for every client (mobile, seller web, admin web). The list never contains the token hash. An id that is not yours gives 404 SESSION_NOT_FOUND. Revoking a session clears its cache and disconnects its Socket.IO sockets at once.",
+          "item": [
+            {
+              "name": "List sessions",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sessions",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sessions"]
+                },
+                "description": "`{ sessions: [{ id, kind, authMethod, current, device { id, name, platform }, ip, userAgent, createdAt, lastActiveAt, expiresAt }] }`, most recent activity first."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const { sessions } = pm.response.json();",
+                      "pm.test(\"No token hash\", () => sessions.forEach((s) => pm.expect(s).to.not.have.property(\"tokenHash\")));",
+                      "pm.test(\"One current session\", () => pm.expect(sessions.filter((s) => s.current).length).to.eql(1));",
+                      "const other = sessions.find((s) => !s.current);",
+                      "if (other) pm.environment.set(\"sessionId\", other.id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Revoke other sessions",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sessions/revoke-others",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sessions", "revoke-others"]
+                },
+                "description": "`{ revoked }`. Sends the sessions-revoked email (others) when at least one session was closed."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Revoke all sessions",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sessions/revoke-all",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sessions", "revoke-all"]
+                },
+                "description": "`{ revoked }`. Also closes the current session (the web cookie is cleared). Sign in again afterwards."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.environment.set(\"sessionToken\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Revoke one session",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sessions/{{sessionId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sessions", "{{sessionId}}"]
+                },
+                "description": "204. Errors: 404 SESSION_NOT_FOUND (not yours or already revoked), 409 SESSION_IS_CURRENT (use sign-out)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Appareils",
+          "description": "Devices of the signed-in user, for every client. A name chosen here stays after the device signs in again. Removing a device needs a session younger than 15 minutes or a reauth in the last 5 minutes (403 REAUTH_REQUIRED), and closes its sessions.",
+          "item": [
+            {
+              "name": "List devices",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/devices",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "devices"]
+                },
+                "description": "`{ devices: [{ id, name, platform, status, trustedAt, lastSeenAt, createdAt, current, activeSessions }] }`. Never contains keyHash or pushSubscriptionId."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const { devices } = pm.response.json();",
+                      "pm.test(\"No secrets\", () => devices.forEach((d) => {",
+                      "  pm.expect(d).to.not.have.property(\"keyHash\");",
+                      "  pm.expect(d).to.not.have.property(\"pushSubscriptionId\");",
+                      "}));",
+                      "const other = devices.find((d) => !d.current);",
+                      "if (other) pm.environment.set(\"deviceId\", other.id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Rename device",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"{{deviceName}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/devices/{{deviceId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "devices", "{{deviceId}}"]
+                },
+                "description": "`{ device }`. Name: 1 to 50 characters. Errors: 404 DEVICE_NOT_FOUND."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Remove device",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/devices/{{deviceId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "devices", "{{deviceId}}"]
+                },
+                "description": "204. Errors: 403 REAUTH_REQUIRED, 404 DEVICE_NOT_FOUND, 409 DEVICE_IS_CURRENT, 409 LAST_TRUSTED_DEVICE (device approval account)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Approbation d'appareil",
+          "description": "Second factor for buyers and riders on the mobile app: a new device is approved from a trusted phone. Seller and admin get 403 DEVICE_APPROVAL_NOT_AVAILABLE.\n\nFlow: 1) on a trusted phone, Enable device approval. 2) sign in on another device (Mobile - verify code with an empty deviceKey): the answer is two_factor_required with `approval { requestId, matchCode, expiresInSeconds }`. 3) on the trusted phone, List pending approvals, then Approve with the 2-digit code shown on the new device (a wrong code denies the request). 4) on the new device, Approval status returns the session. A recovery code still works through Verify recovery code.\n\nRealtime is tested with a Socket.IO client, not in Postman: connect with `auth.token` (session token, mobile) or `auth.pendingToken` (new device). Events: `device_approval:requested` (trusted devices), `device_approval:resolved` (all the user's devices), `device_approval:decided` (the new device). Decisions only go through HTTP.\n\nThis environment holds one `sessionToken`: use a second environment for the second device.",
+          "item": [
+            {
+              "name": "Enable device approval",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/two-factor/device-approval/enable",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "two-factor",
+                    "device-approval",
+                    "enable"
+                  ]
+                },
+                "description": "`{ user, recoveryCodes, twoFactorSetupRequired: false }`. Works while TWO_FACTOR_SETUP_REQUIRED. The current device becomes trusted and the other sessions are revoked. Errors: 403 DEVICE_APPROVAL_NOT_AVAILABLE, 403 REAUTH_REQUIRED, 409 TWO_FACTOR_ALREADY_ENABLED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Recovery codes\", () => pm.expect(pm.response.json().recoveryCodes).to.be.an(\"array\").that.is.not.empty);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Approval status (new device)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"pendingToken\": \"{{pendingToken}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/two-factor/device-approval/status",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "two-factor",
+                    "device-approval",
+                    "status"
+                  ]
+                },
+                "description": "No session. `{ status: \"pending\", expiresInSeconds }`, `{ status: \"denied\" }`, `{ status: \"expired\" }`, or once approved the same body as Verify TOTP (token on mobile, cookie on the web). Only one call gets the session. Limit: 30 requests per IP per 5 minutes. Errors: 400 TWO_FACTOR_CLIENT_MISMATCH, 400 TWO_FACTOR_FACTOR_NOT_ALLOWED, 401 TWO_FACTOR_PENDING_INVALID, 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "if (body.status === \"authenticated\" && body.session && body.session.token) {",
+                      "  pm.environment.set(\"sessionToken\", body.session.token);",
+                      "  pm.environment.set(\"pendingToken\", \"\");",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "List pending approvals",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/device-approvals",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "device-approvals"]
+                },
+                "description": "`{ approvals: [{ id, requestingDevice { name, platform }, ip, userAgent, createdAt, expiresAt }] }`. Never contains the match code."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const { approvals } = pm.response.json();",
+                      "pm.test(\"No match code\", () => approvals.forEach((a) => pm.expect(a).to.not.have.property(\"matchCode\")));",
+                      "if (approvals.length > 0) pm.environment.set(\"approvalRequestId\", approvals[0].id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Approve request",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"matchCode\": {{matchCode}}\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/device-approvals/{{approvalRequestId}}/approve",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "device-approvals",
+                    "{{approvalRequestId}}",
+                    "approve"
+                  ]
+                },
+                "description": "204. Needs a trusted device. Errors: 400 DEVICE_APPROVAL_CODE_MISMATCH (the request is denied), 403 DEVICE_NOT_TRUSTED, 403 DEVICE_APPROVAL_NOT_AVAILABLE, 404 DEVICE_APPROVAL_NOT_FOUND."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Deny request",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/device-approvals/{{approvalRequestId}}/deny",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "device-approvals",
+                    "{{approvalRequestId}}",
+                    "deny"
+                  ]
+                },
+                "description": "204. Errors: 403 DEVICE_NOT_TRUSTED, 403 DEVICE_APPROVAL_NOT_AVAILABLE, 404 DEVICE_APPROVAL_NOT_FOUND."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Admin",
+      "description": "Admin console API. Every request needs the Origin header {{adminOrigin}} (listed in WEB_ADMIN_ORIGINS and CORS_ORIGINS): the session is in the sg_admin_session cookie, which Postman keeps.\n\nCreate the admin first, on the server: npm run admin:create -- --email admin.test@example.com --name \"Admin Test\".\n\n1. Admin - request code, put the code from the email in `otpCode`.\n2. Admin - verify code. Without 2FA the session is open but `twoFactorSetupRequired` is true: GET /admin/me answers 403 TWO_FACTOR_SETUP_REQUIRED until 2FA is on (Double authentification folder, with the Origin header instead of Authorization). With 2FA the answer is two_factor_required: the script saves `pendingToken`, then use Admin - verify TOTP.\n3. Admin - me.\n\nAdmin sessions end after 12 hours without activity and 7 days at most.",
+      "item": [
+        {
+          "name": "Admin - request code",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin", "value": "{{adminOrigin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/sign-in/email-otp",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "sign-in", "email-otp"]
+            },
+            "description": "Always 202. The code is only sent if the account exists, is active and is an admin."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 202\", () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin - verify code",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin", "value": "{{adminOrigin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"code\": \"{{otpCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/sign-in/email-otp/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "sign-in", "email-otp", "verify"]
+            },
+            "description": "200 authenticated (session cookie, `twoFactorSetupRequired`) or 200 two_factor_required (`pendingToken`, no cookie). A new-sign-in email is sent to the admin on every successful sign-in."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "if (body.status === \"two_factor_required\") {",
+                  "  pm.test(\"Pending token returned\", () => pm.expect(body.pendingToken).to.match(/^sgp_/));",
+                  "  pm.environment.set(\"pendingToken\", body.pendingToken);",
+                  "} else {",
+                  "  pm.test(\"Session cookie set\", () => pm.expect(pm.cookies.has(\"sg_admin_session\")).to.be.true);",
+                  "  pm.test(\"Admin role\", () => pm.expect(body.user.role).to.eql(\"admin\"));",
+                  "}",
+                  "pm.environment.set(\"otpCode\", \"\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin - verify TOTP",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Origin", "value": "{{adminOrigin}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"pendingToken\": \"{{pendingToken}}\",\n  \"code\": \"{{totpCode}}\"\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/auth/two-factor/verify-totp",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "auth", "two-factor", "verify-totp"]
+            },
+            "description": "Second step for an admin with 2FA on. Sets the sg_admin_session cookie."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Session cookie set\", () => pm.expect(pm.cookies.has(\"sg_admin_session\")).to.be.true);",
+                  "pm.environment.set(\"pendingToken\", \"\");",
+                  "pm.environment.set(\"totpCode\", \"\");"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin - me",
+          "request": {
+            "method": "GET",
+            "header": [{ "key": "Origin", "value": "{{adminOrigin}}" }],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "me"]
+            },
+            "description": "Returns `user`, `twoFactor` (`enabled`, `recoveryCodesRemaining`) and `session` (`createdAt`, `expiresAt`).\n\nErrors: 401 SESSION_INVALID, 403 TWO_FACTOR_SETUP_REQUIRED (2FA not on yet), 403 ADMIN_ONLY (buyer token, seller cookie), 403 ROLE_NOT_ALLOWED_ON_CLIENT, 429 RATE_LIMITED (300 per 15 minutes)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"Admin with 2FA\", () => {",
+                  "  pm.expect(body.user.role).to.eql(\"admin\");",
+                  "  pm.expect(body.twoFactor.enabled).to.be.true;",
+                  "  pm.expect(body.twoFactor.recoveryCodesRemaining).to.be.a(\"number\");",
+                  "  pm.expect(body.session.expiresAt).to.be.a(\"string\");",
+                  "});",
+                  "pm.test(\"Not cacheable\", () => pm.expect(pm.response.headers.get(\"Cache-Control\")).to.eql(\"no-store\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Admin - me with buyer token (refused)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/v1/admin/me",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "v1", "admin", "me"]
+            },
+            "description": "A mobile buyer session must be refused with 403 ADMIN_ONLY."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
+                  "pm.test(\"ADMIN_ONLY\", () => pm.expect(pm.response.json().error.code).to.eql(\"ADMIN_ONLY\"));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

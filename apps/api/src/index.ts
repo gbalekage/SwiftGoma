@@ -3,6 +3,7 @@ import { env } from "./config/env.ts";
 import { logger } from "./lib/logger.ts";
 import { closeMailer } from "./lib/mailer.ts";
 import { checkDatabase, closeDatabase } from "./lib/prisma.ts";
+import { closeRealtime, initRealtime } from "./lib/realtime.ts";
 import { closeRedis, connectRedis, waitForRedis } from "./lib/redis.ts";
 import { closeQueues, producerConnection } from "./queues/index.ts";
 
@@ -28,6 +29,17 @@ server.on("error", (err) => {
   process.exit(1);
 });
 
+try {
+  await initRealtime(server);
+} catch (err) {
+  logger.fatal({ err }, "Could not start Socket.IO");
+  process.exit(1);
+}
+
+function closeHttpServer(): Promise<void> {
+  return new Promise((resolve) => server.close(() => resolve()));
+}
+
 let shuttingDown = false;
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
@@ -35,11 +47,12 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
     if (shuttingDown) return;
     shuttingDown = true;
     logger.info(`${signal} received, shutting down`);
-    server.close(async () => {
+    void (async () => {
+      if (!(await closeRealtime())) await closeHttpServer();
       await closeQueues();
       closeMailer();
       await Promise.all([closeRedis(), closeDatabase()]);
       process.exit(0);
-    });
+    })();
   });
 }

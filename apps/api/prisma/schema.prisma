@@ -10,13 +10,459 @@ datasource db {
     provider = "postgresql"
 }
 
-model Category {
-    id        String   @id @default(uuid()) @db.Uuid
-    name      String   @unique
-    slug      String   @unique
-    isActive  Boolean  @default(true) @map("is_active")
-    createdAt DateTime @default(now()) @map("created_at")
-    updatedAt DateTime @updatedAt @map("updated_at")
+// ======= Enums ========
 
-    @@map("categories")
+enum UserRole {
+    buyer
+    seller
+    rider
+    admin
+
+    @@map("user_role")
+}
+
+enum UserStatus {
+    active
+    suspended
+    deleted
+
+    @@map("user_status")
+}
+
+enum TwoFactorMethod {
+    totp
+    device_approval
+
+    @@map("two_factor_method")
+}
+
+enum AuthMethod {
+    email_otp
+    password
+    passkey
+    google
+    apple
+
+    @@map("auth_method")
+}
+
+enum OAuthProvider {
+    google
+    apple
+
+    @@map("oauth_provider")
+}
+
+enum PasskeyDeviceType {
+    single_device
+    multi_device
+
+    @@map("passkey_device_type")
+}
+
+enum DevicePlatform {
+    ios
+    android
+    web
+
+    @@map("device_platform")
+}
+
+enum DeviceStatus {
+    pending
+    trusted
+    revoked
+
+    @@map("device_status")
+}
+
+enum DeviceTrustMethod {
+    phone_sms
+    device_approval
+    totp
+    recovery_code
+
+    @@map("device_trust_method")
+}
+
+enum DeviceApprovalStatus {
+    pending
+    approved
+    denied
+    expired
+
+    @@map("device_approval_status")
+}
+
+enum SessionKind {
+    web_cookie
+    mobile_bearer
+
+    @@map("session_kind")
+}
+
+enum ShopMemberRole {
+    owner
+    staff
+
+    @@map("shop_member_role")
+}
+
+enum ShopRiderStatus {
+    active
+    disabled
+
+    @@map("shop_rider_status")
+}
+
+enum RiderInvitationStatus {
+    pending
+    used
+    revoked
+    expired
+
+    @@map("rider_invitation_status")
+}
+
+enum SensitiveAction {
+    payout
+    refund
+
+    @@map("sensitive_action")
+}
+
+enum SensitiveActionMethod {
+    passkey
+    sms
+
+    @@map("sensitive_action_method")
+}
+
+// ======= Models ========
+
+model User {
+    id                String           @id @default(uuid()) @db.Uuid
+    email             String           @unique
+    emailVerifiedAt   DateTime?        @map("email_verified_at")
+    phone             String?          @unique
+    phoneVerifiedAt   DateTime?        @map("phone_verified_at")
+    name              String?
+    role              UserRole
+    passwordHash      String?          @map("password_hash")
+    passwordChangedAt DateTime?        @map("password_changed_at")
+    twoFactorEnabled  Boolean          @default(false) @map("two_factor_enabled")
+    twoFactorMethod   TwoFactorMethod? @map("two_factor_method")
+    status            UserStatus       @default(active)
+    lastLoginAt       DateTime?        @map("last_login_at")
+    createdAt         DateTime         @default(now()) @map("created_at")
+    updatedAt         DateTime         @updatedAt @map("updated_at")
+    deletedAt         DateTime?        @map("deleted_at")
+
+    oauthAccounts                OAuthAccount[]
+    passkeys                     Passkey[]
+    totpSecret                   TotpSecret?
+    recoveryCodes                RecoveryCode[]
+    devices                      Device[]
+    deviceApprovalRequests       DeviceApprovalRequest[]
+    sessions                     Session[]
+    authEvents                   AuthEvent[]
+    ownedShops                   Shop[]
+    shopMemberships              ShopMember[]                  @relation("ShopMemberUser")
+    shopMembersInvited           ShopMember[]                  @relation("ShopMemberInviter")
+    riderShop                    ShopRider?
+    riderInvitationsCreated      RiderInvitation[]             @relation("RiderInvitationCreatedBy")
+    riderInvitationUsed          RiderInvitation?              @relation("RiderInvitationUsedBy")
+    sensitiveActionConfirmations SensitiveActionConfirmation[]
+    adminAuditActions            AdminAuditLog[]               @relation("AdminAuditActor")
+
+    @@index([role, status])
+    @@map("users")
+}
+
+model OAuthAccount {
+    id                    String        @id @default(uuid()) @db.Uuid
+    userId                String        @map("user_id") @db.Uuid
+    provider              OAuthProvider
+    providerUserId        String        @map("provider_user_id")
+    email                 String?
+    emailVerified         Boolean       @default(false) @map("email_verified")
+    refreshTokenEncrypted Bytes?        @map("refresh_token_encrypted")
+    keyVersion            Int           @default(1) @map("key_version") @db.SmallInt
+    lastUsedAt            DateTime?     @map("last_used_at")
+    createdAt             DateTime      @default(now()) @map("created_at")
+    updatedAt             DateTime      @updatedAt @map("updated_at")
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([provider, providerUserId])
+    @@unique([userId, provider])
+    @@map("oauth_accounts")
+}
+
+model Passkey {
+    id           String            @id @default(uuid()) @db.Uuid
+    userId       String            @map("user_id") @db.Uuid
+    credentialId Bytes             @unique @map("credential_id")
+    publicKey    Bytes             @map("public_key")
+    signCount    BigInt            @default(0) @map("sign_count")
+    transports   String[]          @default([])
+    deviceType   PasskeyDeviceType @map("device_type")
+    backedUp     Boolean           @default(false) @map("backed_up")
+    aaguid       String?           @db.Uuid
+    name         String?
+    lastUsedAt   DateTime?         @map("last_used_at")
+    createdAt    DateTime          @default(now()) @map("created_at")
+    updatedAt    DateTime          @updatedAt @map("updated_at")
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId])
+    @@map("passkeys")
+}
+
+model TotpSecret {
+    userId          String    @id @map("user_id") @db.Uuid
+    secretEncrypted Bytes     @map("secret_encrypted")
+    keyVersion      Int       @default(1) @map("key_version") @db.SmallInt
+    confirmedAt     DateTime? @map("confirmed_at")
+    lastUsedStep    Int?      @map("last_used_step")
+    createdAt       DateTime  @default(now()) @map("created_at")
+    updatedAt       DateTime  @updatedAt @map("updated_at")
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@map("totp_secrets")
+}
+
+model RecoveryCode {
+    id        String    @id @default(uuid()) @db.Uuid
+    userId    String    @map("user_id") @db.Uuid
+    codeHash  String    @map("code_hash")
+    usedAt    DateTime? @map("used_at")
+    createdAt DateTime  @default(now()) @map("created_at")
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@unique([userId, codeHash])
+    @@map("recovery_codes")
+}
+
+model Device {
+    id                 String             @id @default(uuid()) @db.Uuid
+    userId             String             @map("user_id") @db.Uuid
+    keyHash            String             @unique @map("key_hash")
+    platform           DevicePlatform
+    name               String?
+    userAgent          String?            @map("user_agent")
+    status             DeviceStatus       @default(pending)
+    trustMethod        DeviceTrustMethod? @map("trust_method")
+    trustedAt          DateTime?          @map("trusted_at")
+    trustedByDeviceId  String?            @map("trusted_by_device_id") @db.Uuid
+    revokedAt          DateTime?          @map("revoked_at")
+    pushSubscriptionId String?            @unique @map("push_subscription_id")
+    lastSeenAt         DateTime?          @map("last_seen_at")
+    createdAt          DateTime           @default(now()) @map("created_at")
+    updatedAt          DateTime           @updatedAt @map("updated_at")
+
+    user              User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+    trustedBy         Device?                 @relation("DeviceTrust", fields: [trustedByDeviceId], references: [id], onDelete: SetNull)
+    trustedDevices    Device[]                @relation("DeviceTrust")
+    sessions          Session[]
+    approvalRequests  DeviceApprovalRequest[] @relation("DeviceApprovalRequester")
+    approvalDecisions DeviceApprovalRequest[] @relation("DeviceApprovalDecider")
+    authEvents        AuthEvent[]
+
+    @@index([userId, status])
+    @@index([trustedByDeviceId])
+    @@map("devices")
+}
+
+model DeviceApprovalRequest {
+    id                 String               @id @default(uuid()) @db.Uuid
+    userId             String               @map("user_id") @db.Uuid
+    requestingDeviceId String               @map("requesting_device_id") @db.Uuid
+    status             DeviceApprovalStatus @default(pending)
+    matchCode          Int                  @map("match_code") @db.SmallInt
+    expiresAt          DateTime             @map("expires_at")
+    decidedAt          DateTime?            @map("decided_at")
+    decidedByDeviceId  String?              @map("decided_by_device_id") @db.Uuid
+    ip                 String?              @db.Inet
+    userAgent          String?              @map("user_agent")
+    createdAt          DateTime             @default(now()) @map("created_at")
+    updatedAt          DateTime             @updatedAt @map("updated_at")
+
+    user             User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+    requestingDevice Device  @relation("DeviceApprovalRequester", fields: [requestingDeviceId], references: [id], onDelete: Cascade)
+    decidedByDevice  Device? @relation("DeviceApprovalDecider", fields: [decidedByDeviceId], references: [id], onDelete: SetNull)
+
+    @@index([userId, status])
+    @@index([userId, status, expiresAt])
+    @@index([requestingDeviceId])
+    @@index([decidedByDeviceId])
+    @@map("device_approval_requests")
+}
+
+model Session {
+    id                  String      @id @default(uuid()) @db.Uuid
+    userId              String      @map("user_id") @db.Uuid
+    deviceId            String      @map("device_id") @db.Uuid
+    kind                SessionKind
+    tokenHash           String      @unique @map("token_hash")
+    authMethod          AuthMethod  @map("auth_method")
+    twoFactorVerifiedAt DateTime?   @map("two_factor_verified_at")
+    ip                  String?     @db.Inet
+    userAgent           String?     @map("user_agent")
+    lastActiveAt        DateTime    @default(now()) @map("last_active_at")
+    expiresAt           DateTime    @map("expires_at")
+    absoluteExpiresAt   DateTime    @map("absolute_expires_at")
+    revokedAt           DateTime?   @map("revoked_at")
+    revokedReason       String?     @map("revoked_reason")
+    createdAt           DateTime    @default(now()) @map("created_at")
+    updatedAt           DateTime    @updatedAt @map("updated_at")
+
+    user                         User                          @relation(fields: [userId], references: [id], onDelete: Cascade)
+    device                       Device                        @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+    sensitiveActionConfirmations SensitiveActionConfirmation[]
+    adminAuditLogs               AdminAuditLog[]
+
+    @@index([userId])
+    @@index([deviceId])
+    @@index([expiresAt])
+    @@map("sessions")
+}
+
+model AuthEvent {
+    id        BigInt      @id @default(autoincrement())
+    userId    String?     @map("user_id") @db.Uuid
+    type      String
+    method    AuthMethod?
+    ip        String?     @db.Inet
+    userAgent String?     @map("user_agent")
+    deviceId  String?     @map("device_id") @db.Uuid
+    metadata  Json        @default("{}") @db.JsonB
+    createdAt DateTime    @default(now()) @map("created_at")
+
+    user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+    device Device? @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+
+    @@index([userId, createdAt])
+    @@index([createdAt])
+    @@index([type, createdAt])
+    @@index([deviceId])
+    @@map("auth_events")
+}
+
+model Shop {
+    id          String   @id @default(uuid()) @db.Uuid
+    ownerUserId String   @map("owner_user_id") @db.Uuid
+    name        String
+    createdAt   DateTime @default(now()) @map("created_at")
+    updatedAt   DateTime @updatedAt @map("updated_at")
+
+    owner            User              @relation(fields: [ownerUserId], references: [id], onDelete: Restrict)
+    members          ShopMember[]
+    riders           ShopRider[]
+    riderInvitations RiderInvitation[]
+
+    @@index([ownerUserId])
+    @@map("shops")
+}
+
+model ShopMember {
+    id          String         @id @default(uuid()) @db.Uuid
+    shopId      String         @map("shop_id") @db.Uuid
+    userId      String         @map("user_id") @db.Uuid
+    memberRole  ShopMemberRole @map("member_role")
+    invitedById String?        @map("invited_by") @db.Uuid
+    createdAt   DateTime       @default(now()) @map("created_at")
+    updatedAt   DateTime       @updatedAt @map("updated_at")
+
+    shop      Shop  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+    user      User  @relation("ShopMemberUser", fields: [userId], references: [id], onDelete: Cascade)
+    invitedBy User? @relation("ShopMemberInviter", fields: [invitedById], references: [id], onDelete: SetNull)
+
+    @@unique([shopId, userId])
+    @@index([userId])
+    @@index([invitedById])
+    @@map("shop_members")
+}
+
+model ShopRider {
+    id          String          @id @default(uuid()) @db.Uuid
+    shopId      String          @map("shop_id") @db.Uuid
+    riderUserId String          @unique @map("rider_user_id") @db.Uuid
+    status      ShopRiderStatus @default(active)
+    createdAt   DateTime        @default(now()) @map("created_at")
+    updatedAt   DateTime        @updatedAt @map("updated_at")
+
+    shop  Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+    rider User @relation(fields: [riderUserId], references: [id], onDelete: Cascade)
+
+    @@index([shopId, status])
+    @@map("shop_riders")
+}
+
+model RiderInvitation {
+    id           String                @id @default(uuid()) @db.Uuid
+    shopId       String                @map("shop_id") @db.Uuid
+    codeHash     String                @unique @map("code_hash")
+    phone        String?
+    createdById  String                @map("created_by") @db.Uuid
+    status       RiderInvitationStatus @default(pending)
+    expiresAt    DateTime              @map("expires_at")
+    usedByUserId String?               @unique @map("used_by_user_id") @db.Uuid
+    usedAt       DateTime?             @map("used_at")
+    createdAt    DateTime              @default(now()) @map("created_at")
+    updatedAt    DateTime              @updatedAt @map("updated_at")
+
+    shop      Shop  @relation(fields: [shopId], references: [id], onDelete: Cascade)
+    createdBy User  @relation("RiderInvitationCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+    usedBy    User? @relation("RiderInvitationUsedBy", fields: [usedByUserId], references: [id], onDelete: SetNull)
+
+    @@index([shopId, status])
+    @@index([createdById])
+    @@map("rider_invitations")
+}
+
+model SensitiveActionConfirmation {
+    id          String                @id @default(uuid()) @db.Uuid
+    userId      String                @map("user_id") @db.Uuid
+    action      SensitiveAction
+    referenceId String                @map("reference_id")
+    sessionId   String?               @map("session_id") @db.Uuid
+    ip          String?               @db.Inet
+    confirmedAt DateTime              @default(now()) @map("confirmed_at")
+    method      SensitiveActionMethod @default(sms)
+    usedAt      DateTime?             @map("used_at")
+
+    user    User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+    session Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+    @@unique([action, referenceId])
+    @@index([userId, confirmedAt])
+    @@index([sessionId])
+    @@map("sensitive_action_confirmations")
+}
+
+model AdminAuditLog {
+    id          BigInt   @id @default(autoincrement())
+    actorUserId String?  @map("actor_user_id") @db.Uuid
+    action      String
+    targetType  String?  @map("target_type")
+    targetId    String?  @map("target_id")
+    reason      String?
+    metadata    Json     @default("{}") @db.JsonB
+    ip          String?  @db.Inet
+    userAgent   String?  @map("user_agent")
+    sessionId   String?  @map("session_id") @db.Uuid
+    createdAt   DateTime @default(now()) @map("created_at")
+
+    actor   User?    @relation("AdminAuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+    session Session? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+
+    @@index([actorUserId, createdAt])
+    @@index([targetType, targetId, createdAt])
+    @@index([action, createdAt])
+    @@index([sessionId])
+    @@map("admin_audit_logs")
 }

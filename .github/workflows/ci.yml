@@ -13,6 +13,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    working-directory: apps/api
+
 jobs:
   lint:
     name: Lint
@@ -20,14 +24,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
-        if: hashFiles('package-lock.json') != ''
         with:
           node-version-file: .nvmrc
           cache: npm
-      - if: hashFiles('package-lock.json') != ''
-        run: npm ci
-      - if: hashFiles('package-lock.json') != ''
-        run: npm run lint --if-present
+          cache-dependency-path: apps/api/package-lock.json
+      - run: npm ci
+      - run: npm run lint --if-present
 
   typecheck:
     name: Typecheck
@@ -35,14 +37,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
-        if: hashFiles('package-lock.json') != ''
         with:
           node-version-file: .nvmrc
           cache: npm
-      - if: hashFiles('package-lock.json') != ''
-        run: npm ci
-      - if: hashFiles('package-lock.json') != ''
-        run: npm run typecheck --if-present
+          cache-dependency-path: apps/api/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
 
   test:
     name: Test
@@ -50,14 +50,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
-        if: hashFiles('package-lock.json') != ''
         with:
           node-version-file: .nvmrc
           cache: npm
-      - if: hashFiles('package-lock.json') != ''
-        run: npm ci
-      - if: hashFiles('package-lock.json') != ''
-        run: npm test --if-present
+          cache-dependency-path: apps/api/package-lock.json
+      - run: npm ci
+      - run: npm test --if-present
 
   build:
     name: Build
@@ -65,11 +63,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
-        if: hashFiles('package-lock.json') != ''
         with:
           node-version-file: .nvmrc
           cache: npm
-      - if: hashFiles('package-lock.json') != ''
-        run: npm ci
-      - if: hashFiles('package-lock.json') != ''
-        run: npm run build --if-present
+          cache-dependency-path: apps/api/package-lock.json
+      - run: npm ci
+      - run: npm run build

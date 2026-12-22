@@ -6,7 +6,7 @@ import {
   waitForRedis,
 } from "./lib/redis.ts";
 import { closeQueues } from "./queues/index.ts";
-import { startWorkers } from "./worlers/index.ts";
+import { startWorkers } from "./workers/index.ts";
 
 process.on("unhandledRejection", (reason) => {
   logger.error({ err: reason }, "Unhandled rejection");
