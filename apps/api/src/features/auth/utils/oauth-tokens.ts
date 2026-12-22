@@ -33,6 +33,8 @@ export interface OAuthProfile {
   email: string | null;
   emailVerified: boolean;
   name: string | null;
+  /** Google Workspace domain (`hd` claim); null for Apple and consumer Google accounts. */
+  hostedDomain: string | null;
 }
 
 export interface VerifyTokenOptions {
@@ -106,6 +108,7 @@ export async function verifyGoogleIdToken(
     email: readOptionalString(payload.email),
     emailVerified: payload.email_verified === true,
     name: readOptionalString(payload.name),
+    hostedDomain: readOptionalString(payload.hd),
   };
 }
 
@@ -128,5 +131,6 @@ export async function verifyAppleIdentityToken(
     emailVerified:
       payload.email_verified === true || payload.email_verified === "true",
     name: null,
+    hostedDomain: null,
   };
 }

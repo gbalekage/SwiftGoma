@@ -8,10 +8,7 @@ import {
 import { logger } from "../../../lib/logger.ts";
 import { prisma } from "../../../lib/prisma.ts";
 import { PUBLIC_USER_SELECT, type PublicUser } from "../../users/types.ts";
-import {
-  OAUTH_ALLOWED_CLIENTS,
-  TWO_FACTOR_POLICY,
-} from "../config/auth-policy.ts";
+import { OAUTH_ALLOWED_CLIENTS } from "../config/auth-policy.ts";
 import type { AuthContext } from "../types.ts";
 import { canUseApp } from "../utils/access.ts";
 import { exchangeAppleCode, revokeAppleToken } from "../utils/apple-tokens.ts";
@@ -98,6 +95,15 @@ function roleNotAllowed() {
 function cleanName(name: string | null | undefined): string | null {
   const trimmed = name?.trim();
   return trimmed ? trimmed.slice(0, NAME_MAX_LENGTH).trim() : null;
+}
+
+/** Google is authoritative for an address only on gmail.com or its own Workspace domain. */
+function googleOwnsEmail(email: string, hostedDomain: string | null): boolean {
+  const domain = email.slice(email.lastIndexOf("@") + 1);
+  return (
+    domain === "gmail.com" ||
+    (hostedDomain !== null && hostedDomain.toLowerCase() === domain)
+  );
 }
 
 function displayName(user: { name: string | null; email: string }): string {
@@ -213,6 +219,12 @@ async function attemptSignIn(
 
   if (existing) {
     if (existing.role !== UserRole.buyer || ctx.client !== "mobile") {
+      throw oauthLinkRequired();
+    }
+    if (
+      provider === OAuthProvider.google &&
+      !googleOwnsEmail(email, profile.hostedDomain)
+    ) {
       throw oauthLinkRequired();
     }
     if (!canUseApp(existing, ctx)) throw roleNotAllowed();

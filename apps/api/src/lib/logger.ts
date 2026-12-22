@@ -13,6 +13,12 @@ export const logger = pino({
     "*.password",
     "*.currentPassword",
     "*.newPassword",
+    "req.body.code",
+    "req.body.pendingToken",
+    "req.body.recoveryCode",
+    "req.body.matchCode",
+    "*.pendingToken",
+    "*.recoveryCode",
   ],
   ...(!isProduction && {
     transport: { target: "pino-pretty", options: { colorize: true } },

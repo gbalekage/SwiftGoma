@@ -11,13 +11,15 @@ import {
   isTwoFactorSatisfied,
   resolveSession,
 } from "../features/auth/utils/session.ts";
-import { DeviceStatus } from "../generated/prisma/enums.ts";
+import { DeviceStatus, UserStatus } from "../generated/prisma/enums.ts";
 import { logger } from "./logger.ts";
 import { prisma } from "./prisma.ts";
 import { closeRedisConnection, redis, waitForRedis } from "./redis.ts";
 
 const SESSION_INVALID = "SESSION_INVALID";
 const PENDING_INVALID = "TWO_FACTOR_PENDING_INVALID";
+const SESSION_RECHECK_MS = 5 * 60 * 1000;
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
 export const realtimeRooms = {
   user: (userId: string) => `user:${userId}`,
@@ -25,6 +27,12 @@ export const realtimeRooms = {
   session: (sessionId: string) => `session:${sessionId}`,
   approval: (requestId: string) => `approval:${requestId}`,
 } as const;
+
+interface SocketWatchData {
+  sessionId?: string;
+  absoluteExpiresAt?: number;
+  approvalExpiresAt?: number;
+}
 
 let io: Server | null = null;
 let adapterClients: Redis[] = [];
@@ -37,10 +45,18 @@ function stringField(source: unknown, key: string): string | null {
 
 /** Returns null on success, or the error message sent to the client. */
 async function authenticateSocket(socket: Socket): Promise<string | null> {
+  const data = socket.data as SocketWatchData;
+
   const pendingToken = stringField(socket.handshake.auth, "pendingToken");
   if (pendingToken) {
     const record = await readPendingTwoFactor(pendingToken);
     if (!record?.approvalRequestId) return PENDING_INVALID;
+    const request = await prisma.deviceApprovalRequest.findUnique({
+      where: { id: record.approvalRequestId },
+      select: { expiresAt: true },
+    });
+    if (!request) return PENDING_INVALID;
+    data.approvalExpiresAt = request.expiresAt.getTime();
     await socket.join(realtimeRooms.approval(record.approvalRequestId));
     return null;
   }
@@ -79,7 +95,75 @@ async function authenticateSocket(socket: Socket): Promise<string | null> {
     rooms.push(realtimeRooms.trusted(session.userId));
   }
   await socket.join(rooms);
+  data.sessionId = session.sessionId;
+  data.absoluteExpiresAt = session.absoluteExpiresAt;
   return null;
+}
+
+/**
+ * Disconnects the socket at `at`. Delays past the setTimeout limit are re-armed
+ * instead of firing early. Returns a function that cancels the timer.
+ */
+function disconnectAt(socket: Socket, at: number): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const arm = (): void => {
+    const delay = at - Date.now();
+    if (delay <= 0) {
+      socket.disconnect(true);
+      return;
+    }
+    timer = setTimeout(arm, Math.min(delay, MAX_TIMEOUT_MS));
+    timer.unref();
+  };
+  arm();
+  return () => clearTimeout(timer);
+}
+
+async function isSessionStillValid(sessionId: string): Promise<boolean> {
+  const now = new Date();
+  const row = await prisma.session.findFirst({
+    where: {
+      id: sessionId,
+      revokedAt: null,
+      expiresAt: { gt: now },
+      absoluteExpiresAt: { gt: now },
+      user: { status: UserStatus.active },
+      device: { status: { not: DeviceStatus.revoked } },
+    },
+    select: { id: true },
+  });
+  return row !== null;
+}
+
+function watchSocket(socket: Socket): void {
+  const data = socket.data as SocketWatchData;
+  const cleanups: Array<() => void> = [];
+
+  if (typeof data.approvalExpiresAt === "number") {
+    cleanups.push(disconnectAt(socket, data.approvalExpiresAt));
+  }
+
+  const { sessionId, absoluteExpiresAt } = data;
+  if (typeof sessionId === "string" && typeof absoluteExpiresAt === "number") {
+    cleanups.push(disconnectAt(socket, absoluteExpiresAt));
+
+    const interval = setInterval(() => {
+      isSessionStillValid(sessionId).then(
+        (valid) => {
+          if (!valid) socket.disconnect(true);
+        },
+        (err: unknown) => {
+          logger.warn({ err }, "Socket session check failed");
+        },
+      );
+    }, SESSION_RECHECK_MS);
+    interval.unref();
+    cleanups.push(() => clearInterval(interval));
+  }
+
+  socket.on("disconnect", () => {
+    for (const cleanup of cleanups) cleanup();
+  });
 }
 
 function duplicateRedis(name: string): Redis {
@@ -114,6 +198,7 @@ export async function initRealtime(httpServer: HttpServer): Promise<void> {
   });
 
   // No client events are handled in this phase: the socket only notifies.
+  server.on("connection", watchSocket);
 
   io = server;
   adapterClients = [pubClient, subClient];
@@ -155,12 +240,22 @@ export function emitToUser(userId: string, event: string, data: unknown): void {
   emitTo(realtimeRooms.user(userId), event, data);
 }
 
+/**
+ * Sends the final decision to the waiting device, then closes its sockets:
+ * nothing more will be said in this room once the request is decided.
+ */
 export function emitToApproval(
   requestId: string,
   event: string,
   data: unknown,
 ): void {
   emitTo(realtimeRooms.approval(requestId), event, data);
+  if (!io) return;
+  try {
+    io.in(realtimeRooms.approval(requestId)).disconnectSockets(true);
+  } catch (err) {
+    logger.warn({ err }, "Realtime disconnect failed");
+  }
 }
 
 export function disconnectSessions(sessionIds: readonly string[]): void {
@@ -181,5 +276,20 @@ export function joinTrustedRoom(sessionId: string, userId: string): void {
     );
   } catch (err) {
     logger.warn({ err }, "Realtime room join failed");
+  }
+}
+
+/** Sessions whose device is no longer trusted stop receiving approval requests. */
+export function leaveTrustedRoom(
+  sessionIds: readonly string[],
+  userId: string,
+): void {
+  if (!io || sessionIds.length === 0) return;
+  try {
+    io.in(sessionIds.map(realtimeRooms.session)).socketsLeave(
+      realtimeRooms.trusted(userId),
+    );
+  } catch (err) {
+    logger.warn({ err }, "Realtime room leave failed");
   }
 }

@@ -7,7 +7,7 @@ import {
   TwoFactorMethod,
 } from "../../../generated/prisma/enums.ts";
 import { prisma } from "../../../lib/prisma.ts";
-import { joinTrustedRoom } from "../../../lib/realtime.ts";
+import { joinTrustedRoom, leaveTrustedRoom } from "../../../lib/realtime.ts";
 import { deviceNotTrusted } from "../utils/device-errors.ts";
 import { validationError } from "../validations/common.ts";
 import {
@@ -22,7 +22,7 @@ import {
 import type { AuthContext } from "../types.ts";
 import { canUseApp } from "../utils/access.ts";
 import { recordAuthEvent } from "../utils/auth-events.ts";
-import { markDeviceTrusted } from "../utils/device.ts";
+import { markDeviceTrusted, untrustOtherDevices } from "../utils/device.ts";
 import { decryptSecret, encryptSecret } from "../utils/encryption.ts";
 import {
   consumePendingTwoFactor,
@@ -228,6 +228,21 @@ async function failUserCode(
   throw invalidTwoFactorCode(lock.failuresLeft);
 }
 
+async function stopTrustedNotifications(
+  userId: string,
+  deviceIds: readonly string[],
+): Promise<void> {
+  if (deviceIds.length === 0) return;
+  const sessions = await prisma.session.findMany({
+    where: { deviceId: { in: [...deviceIds] }, revokedAt: null },
+    select: { id: true },
+  });
+  leaveTrustedRoom(
+    sessions.map((session) => session.id),
+    userId,
+  );
+}
+
 async function failPendingCode(
   userId: string,
   ctx: AuthRequestContext,
@@ -426,7 +441,7 @@ export async function enableDeviceApproval(
 
   const recoveryCodes = generateRecoveryCodes();
 
-  const { user, tokenHash } = await prisma.$transaction(async (tx) => {
+  const { user, tokenHash, untrustedIds } = await prisma.$transaction(async (tx) => {
     const enabled = await tx.user.updateMany({
       where: { id: auth.userId, twoFactorEnabled: false },
       data: {
@@ -442,6 +457,7 @@ export async function enableDeviceApproval(
       null,
       tx,
     );
+    const untrusted = await untrustOtherDevices(auth.userId, auth.deviceId, tx);
     await tx.totpSecret.deleteMany({
       where: { userId: auth.userId, confirmedAt: null },
     });
@@ -461,10 +477,15 @@ export async function enableDeviceApproval(
       where: { id: auth.userId },
       select: PUBLIC_USER_SELECT,
     });
-    return { user: updatedUser, tokenHash: currentTokenHash };
+    return {
+      user: updatedUser,
+      tokenHash: currentTokenHash,
+      untrustedIds: untrusted,
+    };
   });
 
   await forgetCachedSession(tokenHash);
+  await stopTrustedNotifications(auth.userId, untrustedIds);
   await revokeUserSessions(auth.userId, "two_factor_enabled", {
     exceptSessionId: auth.sessionId,
   });
@@ -479,7 +500,11 @@ export async function enableDeviceApproval(
   await recordAuthEvent({
     ...eventBase,
     type: "two_factor.enabled",
-    metadata: { method: "device_approval", client: auth.client },
+    metadata: {
+      method: "device_approval",
+      client: auth.client,
+      untrustedDevices: untrustedIds.length,
+    },
   });
   await recordAuthEvent({
     ...eventBase,
@@ -737,17 +762,23 @@ export async function disableTwoFactor(
   const claim = checked;
   const method = claim?.method ?? "trusted_device";
 
-  const updated = await prisma.$transaction(async (tx) => {
+  const disabled = await prisma.$transaction(async (tx) => {
     if (claim && !(await claimCode(tx, auth.userId, claim))) return null;
     await tx.totpSecret.deleteMany({ where: { userId: auth.userId } });
     await tx.recoveryCode.deleteMany({ where: { userId: auth.userId } });
-    return tx.user.update({
+    const user = await tx.user.update({
       where: { id: auth.userId },
       data: { twoFactorEnabled: false, twoFactorMethod: null },
       select: PUBLIC_USER_SELECT,
     });
+    const untrustedIds = await untrustOtherDevices(
+      auth.userId,
+      auth.deviceId,
+      tx,
+    );
+    return { user, untrustedIds };
   });
-  if (!updated) {
+  if (!disabled) {
     return failUserCode(
       auth.userId,
       meta,
@@ -756,6 +787,8 @@ export async function disableTwoFactor(
     );
   }
 
+  const updated = disabled.user;
+  await stopTrustedNotifications(auth.userId, disabled.untrustedIds);
   await expirePendingApprovals(auth.userId, {});
   await revokeUserSessions(auth.userId, "two_factor_disabled", {
     exceptSessionId: auth.sessionId,
@@ -767,7 +800,7 @@ export async function disableTwoFactor(
     deviceId: auth.deviceId,
     ip: meta.ip,
     userAgent: meta.userAgent,
-    metadata: { method },
+    metadata: { method, untrustedDevices: disabled.untrustedIds.length },
   });
 
   queueSecurityEmail({

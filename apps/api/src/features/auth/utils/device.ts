@@ -122,3 +122,31 @@ export async function revokeDevice(deviceId: string): Promise<void> {
   });
   await revokeDeviceSessions(deviceId, "device_revoked");
 }
+
+export async function untrustOtherDevices(
+  userId: string,
+  keepDeviceId: string,
+  db: Prisma.TransactionClient = prisma,
+): Promise<string[]> {
+  const rows = await db.device.findMany({
+    where: {
+      userId,
+      status: DeviceStatus.trusted,
+      id: { not: keepDeviceId },
+    },
+    select: { id: true },
+  });
+  if (rows.length === 0) return [];
+
+  const ids = rows.map((row) => row.id);
+  await db.device.updateMany({
+    where: { id: { in: ids }, status: DeviceStatus.trusted },
+    data: {
+      status: DeviceStatus.pending,
+      trustMethod: null,
+      trustedAt: null,
+      trustedByDeviceId: null,
+    },
+  });
+  return ids;
+}
