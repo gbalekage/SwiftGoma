@@ -8,6 +8,13 @@ import {
   twoFactorUserLimit,
 } from "../../../middlewares/auth-rate-limit.ts";
 import {
+  confirmEmailChangeHandler,
+  deleteAccountHandler,
+  requestEmailChangeHandler,
+  securityEventsHandler,
+  restoreAccountHandler,
+} from "../controllers/account.ts";
+import {
   approveDeviceHandler,
   denyDeviceHandler,
   deviceApprovalStatusHandler,
@@ -74,14 +81,23 @@ import {
   removePasswordHandler,
   setPasswordHandler,
 } from "../controllers/password.ts";
+import { requireTurnstile } from "../../../middlewares/turnstile.ts";
 
 export const authRouter: Router = Router();
+const turnstile = requireTurnstile();
 
-authRouter.post("/sign-up", otpSendIpLimit, otpSendEmailLimit, signUpHandler);
+authRouter.post(
+  "/sign-up",
+  otpSendIpLimit,
+  otpSendEmailLimit,
+  turnstile,
+  signUpHandler,
+);
 authRouter.post(
   "/sign-up/resend",
   otpSendIpLimit,
   otpSendEmailLimit,
+  turnstile,
   resendSignUpCodeHandler,
 );
 authRouter.post(
@@ -95,6 +111,7 @@ authRouter.post(
   "/sign-in/email-otp",
   otpSendIpLimit,
   otpSendEmailLimit,
+  turnstile,
   requestEmailSignInHandler,
 );
 authRouter.post(
@@ -106,14 +123,44 @@ authRouter.post(
 
 authRouter.get(
   "/session",
-  requireAuth({ allowPendingTwoFactor: true }),
+  requireAuth({ allowPendingTwoFactor: true, allowPendingDeletion: true }),
   getSessionHandler,
 );
 authRouter.post(
   "/sign-out",
-  requireAuth({ allowPendingTwoFactor: true }),
+  requireAuth({ allowPendingTwoFactor: true, allowPendingDeletion: true }),
   signOutHandler,
 );
+
+// ─── Account ───
+
+authRouter.delete(
+  "/account",
+  requireAuth(),
+  twoFactorUserLimit,
+  deleteAccountHandler,
+);
+authRouter.post(
+  "/account/restore",
+  requireAuth({ allowPendingDeletion: true }),
+  twoFactorUserLimit,
+  restoreAccountHandler,
+);
+authRouter.post(
+  "/email/change/request",
+  requireAuth(),
+  twoFactorUserLimit,
+  requestEmailChangeHandler,
+  securityEventsHandler,
+);
+authRouter.post(
+  "/email/change/confirm",
+  requireAuth(),
+  twoFactorUserLimit,
+  confirmEmailChangeHandler,
+);
+// apiRateLimit already covers every /api route (app.ts).
+authRouter.get("/security-events", requireAuth(), securityEventsHandler);
 
 // ─── Sessions (fixed paths before /sessions/:id) ───
 
@@ -152,18 +199,18 @@ authRouter.delete(
 
 authRouter.post(
   "/two-factor/totp/setup",
-  requireAuth({ allowPendingTwoFactor: true }),
+  requireAuth({ allowPendingTwoFactor: true, allowPendingDeletion: true }),
   startTotpSetupHandler,
 );
 authRouter.post(
   "/two-factor/totp/confirm",
-  requireAuth({ allowPendingTwoFactor: true }),
+  requireAuth({ allowPendingTwoFactor: true, allowPendingDeletion: true }),
   twoFactorUserLimit,
   confirmTotpSetupHandler,
 );
 authRouter.post(
   "/two-factor/device-approval/enable",
-  requireAuth({ allowPendingTwoFactor: true }),
+  requireAuth({ allowPendingTwoFactor: true, allowPendingDeletion: true }),
   twoFactorUserLimit,
   enableDeviceApprovalHandler,
 );
@@ -277,12 +324,14 @@ authRouter.post(
   "/password/sign-in",
   loginIpLimit,
   loginEmailLimit,
+  turnstile,
   passwordSignInHandler,
 );
 authRouter.post(
   "/password/reset/request",
   otpSendIpLimit,
   otpSendEmailLimit,
+  turnstile,
   passwordResetRequestHandler,
 );
 authRouter.post(

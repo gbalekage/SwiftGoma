@@ -1,7 +1,13 @@
 import type { Prisma } from "../../../generated/prisma/client.ts";
 import { prisma } from "../../../lib/prisma.ts";
 
-export type AdminAuditAction = "admin.created" | "two_factor.reset_by_operator";
+export type AdminAuditAction =
+  | "admin.created"
+  | "two_factor.reset_by_operator"
+  | "user.suspended"
+  | "user.reactivated"
+  | "user.deleted"
+  | "user.sessions_revoked";
 
 export interface AdminActionInput {
   actorUserId: string | null;

@@ -2,13 +2,11 @@ import { userInfo } from "node:os";
 import { stdin, stdout } from "node:process";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
-import { recordAdminAction } from "../features/admin/utils/audit.ts";
-import { authRedisKeys } from "../features/auth/config/redis-keys.ts";
-import { recordAuthEvent } from "../features/auth/utils/auth-events.ts";
+import { resetTwoFactor } from "../features/admin/services/users.ts";
 import { normalizeEmail } from "../features/auth/utils/identifiers.ts";
-import { revokeUserSessions } from "../features/auth/utils/session.ts";
 import { closeDatabase, prisma } from "../lib/prisma.ts";
-import { closeRedis, connectRedis, redis } from "../lib/redis.ts";
+import { closeRedis, connectRedis } from "../lib/redis.ts";
+import { closeQueues } from "../queues/index.ts";
 
 const USAGE =
   "Usage: node --env-file-if-exists=.env src/scripts/reset-two-factor.ts --email <email>";
@@ -101,47 +99,10 @@ try {
         console.log("Cancelled: the email did not match. Nothing was changed.");
         process.exitCode = 1;
       } else {
-        await prisma.$transaction(async (tx) => {
-          await tx.totpSecret.deleteMany({ where: { userId: user.id } });
-          await tx.recoveryCode.deleteMany({ where: { userId: user.id } });
-          await tx.user.update({
-            where: { id: user.id },
-            data: { twoFactorEnabled: false, twoFactorMethod: null },
-          });
-          await recordAdminAction(
-            {
-              actorUserId: null,
-              action: "two_factor.reset_by_operator",
-              targetType: "user",
-              targetId: user.id,
-              metadata: {
-                operator: operatorName(),
-                previousMethod: user.twoFactorMethod ?? "none",
-              },
-            },
-            tx,
-          );
-        });
-
-        const revokedSessions = await revokeUserSessions(
-          user.id,
-          "two_factor_reset",
-        );
-
-        await redis.del(
-          authRedisKeys.twoFactorLock(user.id),
-          authRedisKeys.twoFactorFailures(user.id),
-        );
-
-        await recordAuthEvent({
-          type: "two_factor.reset",
-          userId: user.id,
-          metadata: {
-            source: "script",
-            operator: operatorName(),
-            revokedSessions,
-            previousMethod: user.twoFactorMethod ?? "none",
-          },
+        const { revokedSessions } = await resetTwoFactor(user.id, {
+          actorId: null,
+          reason: null,
+          operator: operatorName(),
         });
 
         console.log("");
@@ -156,6 +117,7 @@ try {
   process.exitCode = 1;
 } finally {
   rl.close();
+  await closeQueues();
   await closeRedis();
   await closeDatabase();
 }

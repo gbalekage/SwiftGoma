@@ -16,6 +16,14 @@ import { passwordLockedEmail } from "./templates/password-locked.ts";
 import { deviceApprovalRequestedEmail } from "./templates/device-approval-requested.ts";
 import { deviceRemovedEmail } from "./templates/device-removed.ts";
 import { sessionsRevokedEmail } from "./templates/sessions-revoked.ts";
+import { accountDeletedEmail } from "./templates/account-deleted.ts";
+import { accountDeletionScheduledEmail } from "./templates/account-deletion-scheduled.ts";
+import { accountReactivatedEmail } from "./templates/account-reactivated.ts";
+import { accountRestoredEmail } from "./templates/account-restored.ts";
+import { accountSuspendedEmail } from "./templates/account-suspended.ts";
+import { emailChangedNewEmail } from "./templates/email-changed-new.ts";
+import { emailChangedOldEmail } from "./templates/email-changed-old.ts";
+import { twoFactorResetEmail } from "./templates/two-factor-reset.ts";
 
 const templates = {
   "new-sign-in": newSignInEmail,
@@ -35,6 +43,14 @@ const templates = {
   "sessions-revoked": sessionsRevokedEmail,
   "device-removed": deviceRemovedEmail,
   "device-approval-requested": deviceApprovalRequestedEmail,
+  "account-deletion-scheduled": accountDeletionScheduledEmail,
+  "account-restored": accountRestoredEmail,
+  "account-deleted": accountDeletedEmail,
+  "account-suspended": accountSuspendedEmail,
+  "account-reactivated": accountReactivatedEmail,
+  "email-changed-old": emailChangedOldEmail,
+  "email-changed-new": emailChangedNewEmail,
+  "two-factor-reset": twoFactorResetEmail,
 };
 
 export type EmailTemplateName = keyof typeof templates;

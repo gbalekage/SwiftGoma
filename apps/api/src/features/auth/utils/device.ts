@@ -125,14 +125,14 @@ export async function revokeDevice(deviceId: string): Promise<void> {
 
 export async function untrustOtherDevices(
   userId: string,
-  keepDeviceId: string,
+  keepDeviceId: string | null,
   db: Prisma.TransactionClient = prisma,
 ): Promise<string[]> {
   const rows = await db.device.findMany({
     where: {
       userId,
       status: DeviceStatus.trusted,
-      id: { not: keepDeviceId },
+      ...(keepDeviceId ? { id: { not: keepDeviceId } } : {}),
     },
     select: { id: true },
   });

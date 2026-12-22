@@ -22,6 +22,7 @@ export const authRedisKeys = {
   passwordSignInLock: (subject: string) => `auth:pw-lock:${subject}`,
   passwordUserFailures: (userId: string) => `auth:pw-user-fail:${userId}`,
   passwordUserLock: (userId: string) => `auth:pw-user-lock:${userId}`,
+  emailChange: (userId: string) => `auth:email-change:${userId}`,
 } as const;
 
 export const AUTH_REDIS_TTL_SECONDS = {

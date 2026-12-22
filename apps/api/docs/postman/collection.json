@@ -1982,6 +1982,186 @@
               ]
             }
           ]
+        },
+        {
+          "name": "Compte",
+          "item": [
+            {
+              "name": "Programmer la suppression",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Je n'utilise plus l'application\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/account",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "account"
+                  ]
+                },
+                "description": "Re-auth récente requise. Suppression dans 30 jours, toutes les sessions sont fermées (y compris celle-ci). 200 { deletionScheduledAt }. 403 ADMIN_CANNOT_SELF_DELETE, 409 SHOP_OWNER_CANNOT_DELETE, 409 DELETION_ALREADY_SCHEDULED."
+              }
+            },
+            {
+              "name": "Restaurer le compte",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/account/restore",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "account",
+                    "restore"
+                  ]
+                },
+                "description": "Annule la suppression programmée, effet immédiat. 200 { user }. 409 NO_DELETION_SCHEDULED sinon."
+              }
+            },
+            {
+              "name": "Demander un changement d'e-mail",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"newEmail\": \"{{newEmail}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/email/change/request",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "email",
+                    "change",
+                    "request"
+                  ]
+                },
+                "description": "Re-auth récente requise. Code envoyé à la nouvelle adresse. Même réponse 200 { expiresInMinutes } si l'adresse est déjà prise (rien n'est envoyé). 400 SAME_EMAIL."
+              }
+            },
+            {
+              "name": "Confirmer le changement d'e-mail",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"code\": \"{{otpCode}}\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/email/change/confirm",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "email",
+                    "change",
+                    "confirm"
+                  ]
+                },
+                "description": "200 { user }. Les autres sessions sont fermées, l'ancienne adresse est prévenue. 400 EMAIL_CHANGE_EXPIRED, 400 INVALID_OTP, 409 EMAIL_TAKEN."
+              }
+            },
+            {
+              "name": "Historique de sécurité",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/security-events?limit=20",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "security-events"
+                  ],
+                  "query": [
+                    {
+                      "key": "limit",
+                      "value": "20"
+                    }
+                  ]
+                },
+                "description": "Événements filtrés, du plus récent au plus ancien. 200 { items, nextCursor }. Passer nextCursor dans ?cursor= pour la page suivante."
+              }
+            }
+          ]
         }
       ]
     },
@@ -2152,6 +2332,273 @@
                   "pm.test(\"Status 403\", () => pm.response.to.have.status(403));",
                   "pm.test(\"ADMIN_ONLY\", () => pm.expect(pm.response.json().error.code).to.eql(\"ADMIN_ONLY\"));"
                 ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Utilisateurs",
+          "item": [
+            {
+              "name": "Lister les utilisateurs",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Origin",
+                    "value": "{{adminOrigin}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/users?q=&limit=20",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "users"
+                  ],
+                  "query": [
+                    {
+                      "key": "q",
+                      "value": ""
+                    },
+                    {
+                      "key": "limit",
+                      "value": "20"
+                    }
+                  ]
+                },
+                "description": "Filtres : q (e-mail ou nom, insensible à la casse), role, status, cursor, limit (50 au plus). 200 { items, nextCursor }."
+              }
+            },
+            {
+              "name": "Voir un utilisateur",
+              "request": {
+                "method": "GET",
+                "header": [
+                  {
+                    "key": "Origin",
+                    "value": "{{adminOrigin}}"
+                  }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/users/{{userId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "users",
+                    "{{userId}}"
+                  ]
+                },
+                "description": "Profil, méthodes de connexion, sessions actives, appareils, 50 derniers événements. 404 USER_NOT_FOUND."
+              }
+            },
+            {
+              "name": "Suspendre",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Origin",
+                    "value": "{{adminOrigin}}"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Fraude signalée par plusieurs vendeurs\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/users/{{userId}}/suspend",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "users",
+                    "{{userId}}",
+                    "suspend"
+                  ]
+                },
+                "description": "Ferme toutes ses sessions. 409 ALREADY_SUSPENDED. 403 CANNOT_TARGET_SELF / CANNOT_TARGET_ADMIN, 409 USER_DELETED."
+              }
+            },
+            {
+              "name": "Réactiver",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Origin",
+                    "value": "{{adminOrigin}}"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Vérification terminée, compte en règle\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/users/{{userId}}/reactivate",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "users",
+                    "{{userId}}",
+                    "reactivate"
+                  ]
+                },
+                "description": "Seulement depuis suspended, sinon 409 NOT_SUSPENDED."
+              }
+            },
+            {
+              "name": "Déconnecter partout",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Origin",
+                    "value": "{{adminOrigin}}"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Appareil perdu signalé au support\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/users/{{userId}}/sessions/revoke",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "users",
+                    "{{userId}}",
+                    "sessions",
+                    "revoke"
+                  ]
+                },
+                "description": "200 { revoked }."
+              }
+            },
+            {
+              "name": "Réinitialiser la 2FA",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Origin",
+                    "value": "{{adminOrigin}}"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Téléphone perdu, identité vérifiée par le support\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/users/{{userId}}/two-factor/reset",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "users",
+                    "{{userId}}",
+                    "two-factor",
+                    "reset"
+                  ]
+                },
+                "description": "Re-auth récente de l'admin requise. 200 { revokedSessions }. 409 TWO_FACTOR_NOT_ENABLED."
+              }
+            },
+            {
+              "name": "Supprimer",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  {
+                    "key": "Content-Type",
+                    "value": "application/json"
+                  },
+                  {
+                    "key": "Origin",
+                    "value": "{{adminOrigin}}"
+                  }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"reason\": \"Demande de suppression reçue par le support\"\n}",
+                  "options": {
+                    "raw": {
+                      "language": "json"
+                    }
+                  }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/admin/users/{{userId}}",
+                  "host": [
+                    "{{baseUrl}}"
+                  ],
+                  "path": [
+                    "api",
+                    "v1",
+                    "admin",
+                    "users",
+                    "{{userId}}"
+                  ]
+                },
+                "description": "Re-auth récente de l'admin requise. Suppression immédiate, sans les 30 jours. 204."
               }
             }
           ]

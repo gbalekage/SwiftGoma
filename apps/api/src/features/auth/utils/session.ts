@@ -98,7 +98,8 @@ async function readCachedSession(key: string): Promise<CachedSession | null> {
     if (!raw) return null;
     const session = JSON.parse(raw) as Partial<CachedSession>;
     // Entries cached before createdAt existed are treated as a cache miss.
-    return typeof session.createdAt === "number"
+    return typeof session.createdAt === "number" &&
+      session.deletionScheduledAt !== undefined
       ? (session as CachedSession)
       : null;
   } catch (err) {
@@ -139,6 +140,14 @@ export function forgetCachedSession(tokenHash: string): Promise<void> {
   return deleteCachedSessions([tokenHash]);
 }
 
+export async function forgetUserCachedSessions(userId: string): Promise<void> {
+  const rows = await prisma.session.findMany({
+    where: { userId, revokedAt: null },
+    select: { tokenHash: true },
+  });
+  await deleteCachedSessions(rows.map((row) => row.tokenHash));
+}
+
 async function loadSession(tokenHash: string): Promise<CachedSession | null> {
   const row = await prisma.session.findUnique({
     where: { tokenHash },
@@ -152,7 +161,7 @@ async function loadSession(tokenHash: string): Promise<CachedSession | null> {
       absoluteExpiresAt: true,
       revokedAt: true,
       createdAt: true,
-      user: { select: { role: true, status: true } },
+      user: { select: { role: true, status: true, deletionScheduledAt: true } },
       device: { select: { status: true } },
     },
   });
@@ -172,6 +181,7 @@ async function loadSession(tokenHash: string): Promise<CachedSession | null> {
     expiresAt: row.expiresAt.getTime(),
     absoluteExpiresAt: row.absoluteExpiresAt.getTime(),
     createdAt: row.createdAt.getTime(),
+    deletionScheduledAt: row.user.deletionScheduledAt?.getTime() ?? null,
   };
 }
 

@@ -125,3 +125,29 @@ export function parseUuidParam(value: unknown, field = "id"): string {
   }
   return value.toLowerCase();
 }
+
+export function readQueryParam(query: unknown, key: string): string | null {
+  if (typeof query !== "object" || query === null) return null;
+  const value = (query as Record<string, unknown>)[key];
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed === "" ? null : trimmed;
+}
+
+export function parseLimit(
+  raw: string | null,
+  issues: ValidationIssue[],
+  fallback = 20,
+  max = 50,
+): number {
+  if (raw === null) return fallback;
+  const value = /^\d+$/.test(raw) ? Number(raw) : Number.NaN;
+  if (!Number.isInteger(value) || value < 1 || value > max) {
+    issues.push({
+      field: "limit",
+      message: `Must be an integer between 1 and ${max}`,
+    });
+    return fallback;
+  }
+  return value;
+}

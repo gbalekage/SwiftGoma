@@ -43,7 +43,6 @@ function stringField(source: unknown, key: string): string | null {
   return typeof value === "string" && value !== "" ? value : null;
 }
 
-/** Returns null on success, or the error message sent to the client. */
 async function authenticateSocket(socket: Socket): Promise<string | null> {
   const data = socket.data as SocketWatchData;
 
@@ -100,10 +99,6 @@ async function authenticateSocket(socket: Socket): Promise<string | null> {
   return null;
 }
 
-/**
- * Disconnects the socket at `at`. Delays past the setTimeout limit are re-armed
- * instead of firing early. Returns a function that cancels the timer.
- */
 function disconnectAt(socket: Socket, at: number): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const arm = (): void => {
@@ -197,7 +192,6 @@ export async function initRealtime(httpServer: HttpServer): Promise<void> {
     );
   });
 
-  // No client events are handled in this phase: the socket only notifies.
   server.on("connection", watchSocket);
 
   io = server;
@@ -205,7 +199,6 @@ export async function initRealtime(httpServer: HttpServer): Promise<void> {
   logger.info("Realtime (Socket.IO) ready");
 }
 
-/** Closes Socket.IO, the HTTP server it is attached to, and its Redis clients. */
 export async function closeRealtime(): Promise<boolean> {
   if (!io) return false;
   const server = io;
@@ -240,10 +233,6 @@ export function emitToUser(userId: string, event: string, data: unknown): void {
   emitTo(realtimeRooms.user(userId), event, data);
 }
 
-/**
- * Sends the final decision to the waiting device, then closes its sockets:
- * nothing more will be said in this room once the request is decided.
- */
 export function emitToApproval(
   requestId: string,
   event: string,
@@ -267,7 +256,6 @@ export function disconnectSessions(sessionIds: readonly string[]): void {
   }
 }
 
-/** A session whose device just became trusted starts receiving approval requests. */
 export function joinTrustedRoom(sessionId: string, userId: string): void {
   if (!io) return;
   try {
@@ -279,7 +267,6 @@ export function joinTrustedRoom(sessionId: string, userId: string): void {
   }
 }
 
-/** Sessions whose device is no longer trusted stop receiving approval requests. */
 export function leaveTrustedRoom(
   sessionIds: readonly string[],
   userId: string,

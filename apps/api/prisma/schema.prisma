@@ -141,22 +141,23 @@ enum SensitiveActionMethod {
 // ======= Models ========
 
 model User {
-    id                String           @id @default(uuid()) @db.Uuid
-    email             String           @unique
-    emailVerifiedAt   DateTime?        @map("email_verified_at")
-    phone             String?          @unique
-    phoneVerifiedAt   DateTime?        @map("phone_verified_at")
-    name              String?
-    role              UserRole
-    passwordHash      String?          @map("password_hash")
-    passwordChangedAt DateTime?        @map("password_changed_at")
-    twoFactorEnabled  Boolean          @default(false) @map("two_factor_enabled")
-    twoFactorMethod   TwoFactorMethod? @map("two_factor_method")
-    status            UserStatus       @default(active)
-    lastLoginAt       DateTime?        @map("last_login_at")
-    createdAt         DateTime         @default(now()) @map("created_at")
-    updatedAt         DateTime         @updatedAt @map("updated_at")
-    deletedAt         DateTime?        @map("deleted_at")
+    id                  String           @id @default(uuid()) @db.Uuid
+    email               String           @unique
+    emailVerifiedAt     DateTime?        @map("email_verified_at")
+    phone               String?          @unique
+    phoneVerifiedAt     DateTime?        @map("phone_verified_at")
+    name                String?
+    role                UserRole
+    passwordHash        String?          @map("password_hash")
+    passwordChangedAt   DateTime?        @map("password_changed_at")
+    twoFactorEnabled    Boolean          @default(false) @map("two_factor_enabled")
+    twoFactorMethod     TwoFactorMethod? @map("two_factor_method")
+    status              UserStatus       @default(active)
+    lastLoginAt         DateTime?        @map("last_login_at")
+    createdAt           DateTime         @default(now()) @map("created_at")
+    updatedAt           DateTime         @updatedAt @map("updated_at")
+    deletedAt           DateTime?        @map("deleted_at")
+    deletionScheduledAt DateTime?        @map("deletion_scheduled_at")
 
     oauthAccounts                OAuthAccount[]
     passkeys                     Passkey[]
@@ -176,6 +177,7 @@ model User {
     adminAuditActions            AdminAuditLog[]               @relation("AdminAuditActor")
 
     @@index([role, status])
+    @@index([deletionScheduledAt])
     @@map("users")
 }
 

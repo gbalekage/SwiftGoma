@@ -24,7 +24,6 @@ const email: RenderedEmail =
         },
       });
 
-// Written to the system temp folder, not the repo.
 const file = join(tmpdir(), `swiftgoma-email-${which}.html`);
 writeFileSync(file, email.html);
 console.log(`Subject: ${email.subject}\nHTML: ${file}\n\n${email.text}`);

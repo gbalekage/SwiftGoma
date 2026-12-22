@@ -89,6 +89,7 @@ export const env = Object.freeze({
   APPLE_PRIVATE_KEY: readString("APPLE_PRIVATE_KEY", "").replace(/\\n/g, "\n"),
   WEBAUTHN_RP_ID: readString("WEBAUTHN_RP_ID", ""),
   WEBAUTHN_ORIGINS: readList("WEBAUTHN_ORIGINS"),
+  TURNSTILE_SECRET_KEY: readString("TURNSTILE_SECRET_KEY", ""),
 });
 
 if (env.INFOBIP_BASE_URL && !env.INFOBIP_API_KEY) {
@@ -157,3 +158,20 @@ if (errors.length > 0) {
 }
 
 export const isProduction = env.NODE_ENV === "production";
+
+// Logged by index.ts: env.ts cannot import the logger, which imports env.ts.
+export function productionEnvWarnings(): string[] {
+  if (!isProduction) return [];
+  const warnings: string[] = [];
+  if (!env.TURNSTILE_SECRET_KEY) {
+    warnings.push(
+      "TURNSTILE_SECRET_KEY is empty: Turnstile is disabled on web sign-in and sign-up routes",
+    );
+  }
+  if (env.TRUST_PROXY === 0) {
+    warnings.push(
+      "TRUST_PROXY is 0: behind a proxy, req.ip is the proxy address (rate limits, logs and Turnstile use it)",
+    );
+  }
+  return warnings;
+}
