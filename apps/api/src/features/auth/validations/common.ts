@@ -115,3 +115,13 @@ export function readMobileDevice(
   }
   return { platform: platform as MobilePlatform, key, name };
 }
+
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export function parseUuidParam(value: unknown, field = "id"): string {
+  if (typeof value !== "string" || !UUID_PATTERN.test(value)) {
+    throw validationError([{ field, message: "Must be a UUID" }]);
+  }
+  return value.toLowerCase();
+}

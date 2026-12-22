@@ -3,6 +3,7 @@ import { getAuth } from "../middlewares/require-auth.ts";
 import {
   confirmTotpSetup,
   disableTwoFactor,
+  enableDeviceApproval,
   getTwoFactorStatus,
   regenerateRecoveryCodes,
   startTotpSetup,
@@ -112,4 +113,17 @@ export async function disableTwoFactorHandler(
   const { code } = parseDisableTwoFactor(req.body);
   const { user } = await disableTwoFactor(auth, code, getRequestMeta(req));
   res.status(200).json({ user });
+}
+
+export async function enableDeviceApprovalHandler(
+  req: Request,
+  res: Response,
+): Promise<void> {
+  const auth = getAuth(res);
+  const { recoveryCodes, user } = await enableDeviceApproval(
+    auth,
+    getRequestMeta(req),
+  );
+  noStore(res);
+  res.status(200).json({ user, recoveryCodes, twoFactorSetupRequired: false });
 }

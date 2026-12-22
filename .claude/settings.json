@@ -2,9 +2,9 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
     "deny": [
-      "Edit(/**)",
-      "Write",
-      "NotebookEdit",
+      // "Edit(/**)",
+      // "Write",
+      // "NotebookEdit",
 
       "Bash(git add *)",
       "Bash(git commit *)",

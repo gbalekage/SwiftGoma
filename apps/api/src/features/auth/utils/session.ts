@@ -16,6 +16,7 @@ import {
 import { AUTH_REDIS_TTL_SECONDS, authRedisKeys } from "../config/redis-keys.ts";
 import type { CachedSession, SessionRevokeReason } from "../types.ts";
 import { generateToken, sha256Hex } from "./crypto.ts";
+import { disconnectSessions } from "../../../lib/realtime.ts";
 
 const TOKEN_PREFIX = "swg_";
 const TOKEN_MAX_LENGTH = 128;
@@ -254,6 +255,7 @@ async function revokeWhere(
   });
 
   await deleteCachedSessions(targets.map((t) => t.tokenHash));
+  disconnectSessions(targets.map((t) => t.id));
   return count;
 }
 

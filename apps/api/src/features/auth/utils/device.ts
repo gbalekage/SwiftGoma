@@ -63,7 +63,7 @@ export async function resolveDevice(
         data: {
           lastSeenAt: now,
           ...(input.userAgent ? { userAgent: input.userAgent } : {}),
-          ...(input.name ? { name: input.name } : {}),
+          ...(input.name && existing.name === null ? { name: input.name } : {}),
         },
       });
       return {

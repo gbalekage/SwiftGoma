@@ -1,6 +1,7 @@
 import { forbidden } from "../../../errors/app-error.ts";
 import {
   AuthMethod,
+  DeviceStatus,
   SessionKind,
   TwoFactorMethod,
   type DevicePlatform,
@@ -8,7 +9,14 @@ import {
 import { logger } from "../../../lib/logger.ts";
 import { prisma } from "../../../lib/prisma.ts";
 import { PUBLIC_USER_SELECT, type PublicUser } from "../../users/types.ts";
-import { TWO_FACTOR_REQUIRED_ROLES } from "../config/auth-policy.ts";
+import {
+  DEVICE_APPROVAL_TTL_SECONDS,
+  TWO_FACTOR_REQUIRED_ROLES,
+} from "../config/auth-policy.ts";
+import {
+  announceApprovalRequest,
+  createApprovalRequest,
+} from "./device-approval.ts";
 import type { SecondFactor } from "../types.ts";
 import { canUseApp, invalidOtp } from "../utils/access.ts";
 import { recordAuthEvent } from "../utils/auth-events.ts";
@@ -50,8 +58,15 @@ export type SignInResult =
       pendingToken: string;
       expiresInSeconds: number;
       factors: readonly SecondFactor[];
+      approval: DeviceApprovalPrompt | null;
       deviceKey: string | null;
     };
+
+export interface DeviceApprovalPrompt {
+  requestId: string;
+  matchCode: number;
+  expiresInSeconds: number;
+}
 
 function sessionKindFor(ctx: AuthRequestContext): SessionKind {
   return ctx.client === "mobile"
@@ -196,24 +211,55 @@ export async function completePrimarySignIn(params: {
     userAgent: ctx.userAgent,
   });
 
-  if (!secondFactorDone && user.twoFactorEnabled && user.twoFactorMethod) {
+  const usesDeviceApproval =
+    user.twoFactorEnabled &&
+    user.twoFactorMethod === TwoFactorMethod.device_approval;
+  const trustedDeviceFactor =
+    !secondFactorDone &&
+    usesDeviceApproval &&
+    resolved.status === DeviceStatus.trusted;
+  const twoFactorVerified = secondFactorDone || trustedDeviceFactor;
+
+  if (!twoFactorVerified && user.twoFactorEnabled && user.twoFactorMethod) {
     const factors = secondFactorFor(user.twoFactorMethod);
+    const approval = usesDeviceApproval
+      ? await createApprovalRequest(user.id, resolved.id, ctx)
+      : null;
     const pending = await createPendingTwoFactor({
       userId: user.id,
       deviceId: resolved.id,
       sessionKind: kind,
       primaryMethod: method,
       allowedFactors: factors,
-      approvalRequestId: null,
+      approvalRequestId: approval?.id ?? null,
       ip: ctx.ip,
       userAgent: ctx.userAgent,
     });
+    if (approval) {
+      await announceApprovalRequest({
+        user,
+        deviceId: resolved.id,
+        device: {
+          platform: resolved.platform,
+          name: device.name ?? resolved.name,
+        },
+        request: approval,
+        ctx,
+      });
+    }
     return {
       status: "two_factor_required",
       kind,
       pendingToken: pending.token,
       expiresInSeconds: pending.expiresInSeconds,
       factors,
+      approval: approval
+        ? {
+            requestId: approval.id,
+            matchCode: approval.matchCode,
+            expiresInSeconds: DEVICE_APPROVAL_TTL_SECONDS,
+          }
+        : null,
       deviceKey: newKey,
     };
   }
@@ -224,7 +270,7 @@ export async function completePrimarySignIn(params: {
     deviceId: resolved.id,
     kind,
     authMethod: method,
-    twoFactorVerified: secondFactorDone,
+    twoFactorVerified,
     ip: ctx.ip,
     userAgent: ctx.userAgent,
   });
@@ -242,7 +288,11 @@ export async function completePrimarySignIn(params: {
       flow: "sign-in",
       client: ctx.client,
       newDevice: newKey !== null,
-      ...(secondFactorDone ? { secondFactor: method } : {}),
+      ...(secondFactorDone
+        ? { secondFactor: method }
+        : trustedDeviceFactor
+          ? { secondFactor: "trusted_device" }
+          : {}),
     },
   });
 
@@ -254,7 +304,7 @@ export async function completePrimarySignIn(params: {
     user: { ...user, lastLoginAt },
     session,
     twoFactorSetupRequired:
-      !secondFactorDone &&
+      !twoFactorVerified &&
       TWO_FACTOR_REQUIRED_ROLES.has(user.role) &&
       !user.twoFactorEnabled,
     deviceKey: newKey,

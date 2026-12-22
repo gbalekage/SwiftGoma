@@ -282,6 +282,7 @@ model DeviceApprovalRequest {
     userId             String               @map("user_id") @db.Uuid
     requestingDeviceId String               @map("requesting_device_id") @db.Uuid
     status             DeviceApprovalStatus @default(pending)
+    matchCode          Int                  @map("match_code") @db.SmallInt
     expiresAt          DateTime             @map("expires_at")
     decidedAt          DateTime?            @map("decided_at")
     decidedByDeviceId  String?              @map("decided_by_device_id") @db.Uuid
@@ -295,6 +296,7 @@ model DeviceApprovalRequest {
     decidedByDevice  Device? @relation("DeviceApprovalDecider", fields: [decidedByDeviceId], references: [id], onDelete: SetNull)
 
     @@index([userId, status])
+    @@index([userId, status, expiresAt])
     @@index([requestingDeviceId])
     @@index([decidedByDeviceId])
     @@map("device_approval_requests")

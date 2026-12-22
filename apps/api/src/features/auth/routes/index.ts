@@ -1,11 +1,23 @@
 import { Router } from "express";
 import {
+  deviceApprovalPollLimit,
   loginEmailLimit,
   loginIpLimit,
   otpSendEmailLimit,
   otpSendIpLimit,
   twoFactorUserLimit,
 } from "../../../middlewares/auth-rate-limit.ts";
+import {
+  approveDeviceHandler,
+  denyDeviceHandler,
+  deviceApprovalStatusHandler,
+  listPendingApprovalsHandler,
+} from "../controllers/device-approval.ts";
+import {
+  listDevicesHandler,
+  removeDeviceHandler,
+  renameDeviceHandler,
+} from "../controllers/devices.ts";
 import {
   appleSignInHandler,
   googleSignInHandler,
@@ -15,6 +27,12 @@ import {
   unlinkProviderHandler,
 } from "../controllers/oauth.ts";
 import { getSessionHandler, signOutHandler } from "../controllers/session.ts";
+import {
+  listSessionsHandler,
+  revokeAllSessionsHandler,
+  revokeOtherSessionsHandler,
+  revokeSessionHandler,
+} from "../controllers/sessions.ts";
 import {
   requestEmailSignInHandler,
   verifyEmailSignInHandler,
@@ -27,6 +45,7 @@ import {
 import {
   confirmTotpSetupHandler,
   disableTwoFactorHandler,
+  enableDeviceApprovalHandler,
   regenerateRecoveryCodesHandler,
   startTotpSetupHandler,
   twoFactorStatusHandler,
@@ -96,6 +115,39 @@ authRouter.post(
   signOutHandler,
 );
 
+// ─── Sessions (fixed paths before /sessions/:id) ───
+
+authRouter.get("/sessions", requireAuth(), listSessionsHandler);
+authRouter.post(
+  "/sessions/revoke-others",
+  requireAuth(),
+  twoFactorUserLimit,
+  revokeOtherSessionsHandler,
+);
+authRouter.post(
+  "/sessions/revoke-all",
+  requireAuth(),
+  twoFactorUserLimit,
+  revokeAllSessionsHandler,
+);
+authRouter.delete(
+  "/sessions/:id",
+  requireAuth(),
+  twoFactorUserLimit,
+  revokeSessionHandler,
+);
+
+// ─── Devices ───
+
+authRouter.get("/devices", requireAuth(), listDevicesHandler);
+authRouter.patch("/devices/:id", requireAuth(), renameDeviceHandler);
+authRouter.delete(
+  "/devices/:id",
+  requireAuth(),
+  twoFactorUserLimit,
+  removeDeviceHandler,
+);
+
 // ─── Two-factor ───
 
 authRouter.post(
@@ -108,6 +160,17 @@ authRouter.post(
   requireAuth({ allowPendingTwoFactor: true }),
   twoFactorUserLimit,
   confirmTotpSetupHandler,
+);
+authRouter.post(
+  "/two-factor/device-approval/enable",
+  requireAuth({ allowPendingTwoFactor: true }),
+  twoFactorUserLimit,
+  enableDeviceApprovalHandler,
+);
+authRouter.post(
+  "/two-factor/device-approval/status",
+  deviceApprovalPollLimit,
+  deviceApprovalStatusHandler,
 );
 authRouter.post("/two-factor/verify-totp", loginIpLimit, verifyTotpHandler);
 authRouter.post(
@@ -127,6 +190,22 @@ authRouter.post(
   requireAuth(),
   twoFactorUserLimit,
   disableTwoFactorHandler,
+);
+
+// ─── Device approvals (trusted devices) ───
+
+authRouter.get("/device-approvals", requireAuth(), listPendingApprovalsHandler);
+authRouter.post(
+  "/device-approvals/:id/approve",
+  requireAuth(),
+  twoFactorUserLimit,
+  approveDeviceHandler,
+);
+authRouter.post(
+  "/device-approvals/:id/deny",
+  requireAuth(),
+  twoFactorUserLimit,
+  denyDeviceHandler,
 );
 
 authRouter.post("/oauth/nonce", otpSendIpLimit, oauthNonceHandler);

@@ -88,3 +88,10 @@ export const adminUserLimit = authLimiter(
   300,
   userKey,
 );
+
+export const deviceApprovalPollLimit = authLimiter(
+  AUTH_RATE_LIMITERS.deviceApprovalPoll,
+  5 * MINUTE_MS,
+  30,
+  ipKey,
+);

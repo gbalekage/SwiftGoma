@@ -98,6 +98,7 @@ export type AuthEventType =
   | "device.created"
   | "device.trusted"
   | "device.revoked"
+  | "device.renamed"
   | "device_approval.requested"
   | "device_approval.approved"
   | "device_approval.denied"

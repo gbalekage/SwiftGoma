@@ -1,11 +1,19 @@
 import { forbidden, unauthorized } from "../../../errors/app-error.ts";
 import { Prisma } from "../../../generated/prisma/client.ts";
 import {
+  DeviceStatus,
   DeviceTrustMethod,
   SessionKind,
   TwoFactorMethod,
 } from "../../../generated/prisma/enums.ts";
 import { prisma } from "../../../lib/prisma.ts";
+import { joinTrustedRoom } from "../../../lib/realtime.ts";
+import { deviceNotTrusted } from "../utils/device-errors.ts";
+import { validationError } from "../validations/common.ts";
+import {
+  assertDeviceApprovalAvailable,
+  expirePendingApprovals,
+} from "./device-approval.ts";
 import { PUBLIC_USER_SELECT, type PublicUser } from "../../users/types.ts";
 import {
   TWO_FACTOR_POLICY,
@@ -403,6 +411,91 @@ export async function confirmTotpSetup(
   return { recoveryCodes: recoveryCodes.codes, user };
 }
 
+export async function enableDeviceApproval(
+  auth: AuthContext,
+  meta: RequestMeta,
+): Promise<{ recoveryCodes: string[]; user: PublicUser }> {
+  assertDeviceApprovalAvailable(auth);
+  const current = await prisma.user.findUnique({
+    where: { id: auth.userId },
+    select: { twoFactorEnabled: true },
+  });
+  if (!current) throw sessionInvalid();
+  if (current.twoFactorEnabled) throw twoFactorAlreadyEnabled();
+  await assertRecentAuth(auth);
+
+  const recoveryCodes = generateRecoveryCodes();
+
+  const { user, tokenHash } = await prisma.$transaction(async (tx) => {
+    const enabled = await tx.user.updateMany({
+      where: { id: auth.userId, twoFactorEnabled: false },
+      data: {
+        twoFactorEnabled: true,
+        twoFactorMethod: TwoFactorMethod.device_approval,
+      },
+    });
+    if (enabled.count === 0) throw twoFactorAlreadyEnabled();
+
+    await markDeviceTrusted(
+      auth.deviceId,
+      DeviceTrustMethod.device_approval,
+      null,
+      tx,
+    );
+    await tx.totpSecret.deleteMany({
+      where: { userId: auth.userId, confirmedAt: null },
+    });
+    await tx.recoveryCode.deleteMany({ where: { userId: auth.userId } });
+    await tx.recoveryCode.createMany({
+      data: recoveryCodes.hashes.map((codeHash) => ({
+        userId: auth.userId,
+        codeHash,
+      })),
+    });
+
+    const currentTokenHash = await setSessionTwoFactorVerified(
+      auth.sessionId,
+      tx,
+    );
+    const updatedUser = await tx.user.findUniqueOrThrow({
+      where: { id: auth.userId },
+      select: PUBLIC_USER_SELECT,
+    });
+    return { user: updatedUser, tokenHash: currentTokenHash };
+  });
+
+  await forgetCachedSession(tokenHash);
+  await revokeUserSessions(auth.userId, "two_factor_enabled", {
+    exceptSessionId: auth.sessionId,
+  });
+  joinTrustedRoom(auth.sessionId, auth.userId);
+
+  const eventBase = {
+    userId: auth.userId,
+    deviceId: auth.deviceId,
+    ip: meta.ip,
+    userAgent: meta.userAgent,
+  };
+  await recordAuthEvent({
+    ...eventBase,
+    type: "two_factor.enabled",
+    metadata: { method: "device_approval", client: auth.client },
+  });
+  await recordAuthEvent({
+    ...eventBase,
+    type: "recovery_codes.generated",
+    metadata: { count: recoveryCodes.codes.length, reason: "enabled" },
+  });
+
+  queueSecurityEmail({
+    template: "two-factor-enabled",
+    to: user.email,
+    data: { name: displayName(user), method: "device_approval" },
+  });
+
+  return { recoveryCodes: recoveryCodes.codes, user };
+}
+
 // ─── Sign-in second step ───
 
 export async function verifyPendingTwoFactor(
@@ -478,6 +571,9 @@ export async function verifyPendingTwoFactor(
   }
 
   await clearFailures(user.id);
+  if (consumed.approvalRequestId) {
+    await expirePendingApprovals(user.id, { id: consumed.approvalRequestId });
+  }
 
   const eventBase = {
     userId: user.id,
@@ -608,7 +704,7 @@ export async function regenerateRecoveryCodes(
 
 export async function disableTwoFactor(
   auth: AuthContext,
-  code: string,
+  code: string | null,
   meta: RequestMeta,
 ): Promise<{ user: PublicUser }> {
   const user = await prisma.user.findUnique({
@@ -622,12 +718,27 @@ export async function disableTwoFactor(
   if (!user.twoFactorEnabled) throw twoFactorNotEnabled();
   await assertNotLocked(auth.userId);
 
-  const method = codeMethod(code);
-  const checked = await checkCode(auth.userId, method, code);
-  if (!checked) return failUserCode(auth.userId, meta, "disable", method);
+  let checked: CheckedCode | null = null;
+  if (code === null) {
+    if (user.twoFactorMethod !== TwoFactorMethod.device_approval) {
+      throw validationError([{ field: "code", message: "Required" }]);
+    }
+    const device = await prisma.device.findUnique({
+      where: { id: auth.deviceId },
+      select: { status: true },
+    });
+    if (device?.status !== DeviceStatus.trusted) throw deviceNotTrusted();
+    await assertRecentAuth(auth);
+  } else {
+    const submitted = codeMethod(code);
+    checked = await checkCode(auth.userId, submitted, code);
+    if (!checked) return failUserCode(auth.userId, meta, "disable", submitted);
+  }
+  const claim = checked;
+  const method = claim?.method ?? "trusted_device";
 
   const updated = await prisma.$transaction(async (tx) => {
-    if (!(await claimCode(tx, auth.userId, checked))) return null;
+    if (claim && !(await claimCode(tx, auth.userId, claim))) return null;
     await tx.totpSecret.deleteMany({ where: { userId: auth.userId } });
     await tx.recoveryCode.deleteMany({ where: { userId: auth.userId } });
     return tx.user.update({
@@ -636,8 +747,16 @@ export async function disableTwoFactor(
       select: PUBLIC_USER_SELECT,
     });
   });
-  if (!updated) return failUserCode(auth.userId, meta, "disable", method);
+  if (!updated) {
+    return failUserCode(
+      auth.userId,
+      meta,
+      "disable",
+      claim?.method ?? "recovery_code",
+    );
+  }
 
+  await expirePendingApprovals(auth.userId, {});
   await revokeUserSessions(auth.userId, "two_factor_disabled", {
     exceptSessionId: auth.sessionId,
   });

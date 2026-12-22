@@ -13,6 +13,9 @@ import { passkeyCounterAlertEmail } from "./templates/passkey-counter-alert.ts";
 import { passkeyRemovedEmail } from "./templates/passkey-removed.ts";
 import { passwordChangedEmail } from "./templates/password-changed.ts";
 import { passwordLockedEmail } from "./templates/password-locked.ts";
+import { deviceApprovalRequestedEmail } from "./templates/device-approval-requested.ts";
+import { deviceRemovedEmail } from "./templates/device-removed.ts";
+import { sessionsRevokedEmail } from "./templates/sessions-revoked.ts";
 
 const templates = {
   "new-sign-in": newSignInEmail,
@@ -29,6 +32,9 @@ const templates = {
   "passkey-counter-alert": passkeyCounterAlertEmail,
   "password-changed": passwordChangedEmail,
   "password-locked": passwordLockedEmail,
+  "sessions-revoked": sessionsRevokedEmail,
+  "device-removed": deviceRemovedEmail,
+  "device-approval-requested": deviceApprovalRequestedEmail,
 };
 
 export type EmailTemplateName = keyof typeof templates;

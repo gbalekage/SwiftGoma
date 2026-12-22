@@ -7,12 +7,17 @@ export type WebClient = Exclude<AuthClient, "mobile">;
 
 const DEVICE_COOKIE_MAX_AGE_MS = 400 * 24 * 60 * 60 * 1000;
 
-export function resolveWebClient(req: Request): WebClient | null {
-  const origin = req.get("origin");
+export function webClientForOrigin(
+  origin: string | null | undefined,
+): WebClient | null {
   if (!origin) return null;
   if (env.WEB_SELLER_ORIGINS.includes(origin)) return "seller";
   if (env.WEB_ADMIN_ORIGINS.includes(origin)) return "admin";
   return null;
+}
+
+export function resolveWebClient(req: Request): WebClient | null {
+  return webClientForOrigin(req.get("origin"));
 }
 
 function cookieName(base: string): string {
@@ -70,8 +75,10 @@ export function readDeviceCookie(
   return readCookie(req, deviceCookieName(client));
 }
 
-export function readCookie(req: Request, name: string): string | null {
-  const header = req.headers.cookie;
+export function parseCookieHeader(
+  header: string | null | undefined,
+  name: string,
+): string | null {
   if (!header) return null;
 
   for (const part of header.split(";")) {
@@ -88,27 +95,56 @@ export function readCookie(req: Request, name: string): string | null {
   return null;
 }
 
-export function readBearerToken(req: Request): string | null {
-  const header = req.get("authorization");
+export function readCookie(req: Request, name: string): string | null {
+  return parseCookieHeader(req.headers.cookie, name);
+}
+
+export function parseBearerHeader(
+  header: string | null | undefined,
+): string | null {
   if (!header) return null;
   const match = /^Bearer\s+(\S+)$/i.exec(header);
   return match?.[1] ?? null;
+}
+
+export function readBearerToken(req: Request): string | null {
+  return parseBearerHeader(req.get("authorization"));
 }
 
 export type ExtractedSessionToken =
   | { token: string; kind: typeof SessionKind.mobile_bearer; client: null }
   | { token: string; kind: typeof SessionKind.web_cookie; client: WebClient };
 
-export function extractSessionToken(
-  req: Request,
+export interface SessionTokenHeaders {
+  origin?: string | null;
+  cookie?: string | null;
+  authorization?: string | null;
+}
+
+/** Works without an Express request (Socket.IO handshake). */
+export function extractSessionTokenFromHeaders(
+  headers: SessionTokenHeaders,
+  token: string | null = null,
 ): ExtractedSessionToken | null {
-  const bearer = readBearerToken(req);
+  const bearer = token || parseBearerHeader(headers.authorization);
   if (bearer) {
     return { token: bearer, kind: SessionKind.mobile_bearer, client: null };
   }
 
-  const client = resolveWebClient(req);
+  const client = webClientForOrigin(headers.origin);
   if (!client) return null;
-  const token = readCookie(req, sessionCookieName(client));
-  return token ? { token, kind: SessionKind.web_cookie, client } : null;
+  const cookie = parseCookieHeader(headers.cookie, sessionCookieName(client));
+  return cookie
+    ? { token: cookie, kind: SessionKind.web_cookie, client }
+    : null;
+}
+
+export function extractSessionToken(
+  req: Request,
+): ExtractedSessionToken | null {
+  return extractSessionTokenFromHeaders({
+    origin: req.get("origin"),
+    cookie: req.headers.cookie,
+    authorization: req.get("authorization"),
+  });
 }

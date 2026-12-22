@@ -8,11 +8,6 @@ import type { AuthClient } from "../types.ts";
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
-export const PHONE_REQUIRED_ROLES: ReadonlySet<UserRole> = new Set([
-  UserRole.seller,
-  UserRole.rider,
-]);
-
 export const TWO_FACTOR_REQUIRED_ROLES: ReadonlySet<UserRole> = new Set([
   UserRole.admin,
   UserRole.seller,
@@ -121,6 +116,10 @@ export const TWO_FACTOR_POLICY = {
 export const RECOVERY_CODE_COUNT = 10;
 export const TWO_FACTOR_PENDING_MAX_ATTEMPTS = 5;
 export const DEVICE_APPROVAL_TTL_SECONDS = 5 * 60;
+export const DEVICE_APPROVAL_POLICY = {
+  matchCodeMin: 10,
+  matchCodeMax: 99,
+} as const;
 export const RIDER_INVITATION_TTL_SECONDS = 7 * 24 * 60 * 60;
 
 export const PASSKEY_POLICY = {

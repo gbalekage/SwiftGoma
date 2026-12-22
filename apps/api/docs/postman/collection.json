@@ -1325,7 +1325,9 @@
               "name": "Mobile - sign in with password",
               "request": {
                 "method": "POST",
-                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\",\n  \"device\": {\n    \"platform\": \"{{devicePlatform}}\",\n    \"key\": \"{{deviceKey}}\",\n    \"name\": \"{{deviceName}}\"\n  }\n}",
@@ -1358,7 +1360,9 @@
               "name": "Reset - request code",
               "request": {
                 "method": "POST",
-                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"email\": \"{{email}}\"\n}",
@@ -1387,7 +1391,9 @@
               "name": "Reset - confirm",
               "request": {
                 "method": "POST",
-                "header": [{ "key": "Content-Type", "value": "application/json" }],
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
                 "body": {
                   "mode": "raw",
                   "raw": "{\n  \"email\": \"{{email}}\",\n  \"code\": \"{{resetCode}}\",\n  \"newPassword\": \"{{newPassword}}\"\n}",
@@ -1419,7 +1425,10 @@
               "request": {
                 "method": "POST",
                 "header": [
-                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  },
                   { "key": "Content-Type", "value": "application/json" }
                 ],
                 "body": {
@@ -1478,7 +1487,10 @@
               "request": {
                 "method": "POST",
                 "header": [
-                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  },
                   { "key": "Content-Type", "value": "application/json" }
                 ],
                 "body": {
@@ -1510,7 +1522,10 @@
               "request": {
                 "method": "PATCH",
                 "header": [
-                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" },
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  },
                   { "key": "Content-Type", "value": "application/json" }
                 ],
                 "body": {
@@ -1550,6 +1565,409 @@
                   "path": ["api", "v1", "auth", "password"]
                 },
                 "description": "204. Password sign-in stops working; the email code stays available. Errors: 403 REAUTH_REQUIRED, 409 PASSWORD_NOT_SET."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Sessions",
+          "description": "Sessions of the signed-in user, for every client (mobile, seller web, admin web). The list never contains the token hash. An id that is not yours gives 404 SESSION_NOT_FOUND. Revoking a session clears its cache and disconnects its Socket.IO sockets at once.",
+          "item": [
+            {
+              "name": "List sessions",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sessions",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sessions"]
+                },
+                "description": "`{ sessions: [{ id, kind, authMethod, current, device { id, name, platform }, ip, userAgent, createdAt, lastActiveAt, expiresAt }] }`, most recent activity first."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const { sessions } = pm.response.json();",
+                      "pm.test(\"No token hash\", () => sessions.forEach((s) => pm.expect(s).to.not.have.property(\"tokenHash\")));",
+                      "pm.test(\"One current session\", () => pm.expect(sessions.filter((s) => s.current).length).to.eql(1));",
+                      "const other = sessions.find((s) => !s.current);",
+                      "if (other) pm.environment.set(\"sessionId\", other.id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Revoke other sessions",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sessions/revoke-others",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sessions", "revoke-others"]
+                },
+                "description": "`{ revoked }`. Sends the sessions-revoked email (others) when at least one session was closed."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Revoke all sessions",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sessions/revoke-all",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sessions", "revoke-all"]
+                },
+                "description": "`{ revoked }`. Also closes the current session (the web cookie is cleared). Sign in again afterwards."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.environment.set(\"sessionToken\", \"\");"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Revoke one session",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/sessions/{{sessionId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "sessions", "{{sessionId}}"]
+                },
+                "description": "204. Errors: 404 SESSION_NOT_FOUND (not yours or already revoked), 409 SESSION_IS_CURRENT (use sign-out)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Appareils",
+          "description": "Devices of the signed-in user, for every client. A name chosen here stays after the device signs in again. Removing a device needs a session younger than 15 minutes or a reauth in the last 5 minutes (403 REAUTH_REQUIRED), and closes its sessions.",
+          "item": [
+            {
+              "name": "List devices",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/devices",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "devices"]
+                },
+                "description": "`{ devices: [{ id, name, platform, status, trustedAt, lastSeenAt, createdAt, current, activeSessions }] }`. Never contains keyHash or pushSubscriptionId."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const { devices } = pm.response.json();",
+                      "pm.test(\"No secrets\", () => devices.forEach((d) => {",
+                      "  pm.expect(d).to.not.have.property(\"keyHash\");",
+                      "  pm.expect(d).to.not.have.property(\"pushSubscriptionId\");",
+                      "}));",
+                      "const other = devices.find((d) => !d.current);",
+                      "if (other) pm.environment.set(\"deviceId\", other.id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Rename device",
+              "request": {
+                "method": "PATCH",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"name\": \"{{deviceName}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/devices/{{deviceId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "devices", "{{deviceId}}"]
+                },
+                "description": "`{ device }`. Name: 1 to 50 characters. Errors: 404 DEVICE_NOT_FOUND."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Remove device",
+              "request": {
+                "method": "DELETE",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/devices/{{deviceId}}",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "devices", "{{deviceId}}"]
+                },
+                "description": "204. Errors: 403 REAUTH_REQUIRED, 404 DEVICE_NOT_FOUND, 409 DEVICE_IS_CURRENT, 409 LAST_TRUSTED_DEVICE (device approval account)."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Approbation d'appareil",
+          "description": "Second factor for buyers and riders on the mobile app: a new device is approved from a trusted phone. Seller and admin get 403 DEVICE_APPROVAL_NOT_AVAILABLE.\n\nFlow: 1) on a trusted phone, Enable device approval. 2) sign in on another device (Mobile - verify code with an empty deviceKey): the answer is two_factor_required with `approval { requestId, matchCode, expiresInSeconds }`. 3) on the trusted phone, List pending approvals, then Approve with the 2-digit code shown on the new device (a wrong code denies the request). 4) on the new device, Approval status returns the session. A recovery code still works through Verify recovery code.\n\nRealtime is tested with a Socket.IO client, not in Postman: connect with `auth.token` (session token, mobile) or `auth.pendingToken` (new device). Events: `device_approval:requested` (trusted devices), `device_approval:resolved` (all the user's devices), `device_approval:decided` (the new device). Decisions only go through HTTP.\n\nThis environment holds one `sessionToken`: use a second environment for the second device.",
+          "item": [
+            {
+              "name": "Enable device approval",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/two-factor/device-approval/enable",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "two-factor",
+                    "device-approval",
+                    "enable"
+                  ]
+                },
+                "description": "`{ user, recoveryCodes, twoFactorSetupRequired: false }`. Works while TWO_FACTOR_SETUP_REQUIRED. The current device becomes trusted and the other sessions are revoked. Errors: 403 DEVICE_APPROVAL_NOT_AVAILABLE, 403 REAUTH_REQUIRED, 409 TWO_FACTOR_ALREADY_ENABLED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "pm.test(\"Recovery codes\", () => pm.expect(pm.response.json().recoveryCodes).to.be.an(\"array\").that.is.not.empty);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Approval status (new device)",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"pendingToken\": \"{{pendingToken}}\"\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/two-factor/device-approval/status",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "two-factor",
+                    "device-approval",
+                    "status"
+                  ]
+                },
+                "description": "No session. `{ status: \"pending\", expiresInSeconds }`, `{ status: \"denied\" }`, `{ status: \"expired\" }`, or once approved the same body as Verify TOTP (token on mobile, cookie on the web). Only one call gets the session. Limit: 30 requests per IP per 5 minutes. Errors: 400 TWO_FACTOR_CLIENT_MISMATCH, 400 TWO_FACTOR_FACTOR_NOT_ALLOWED, 401 TWO_FACTOR_PENDING_INVALID, 429 RATE_LIMITED."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const body = pm.response.json();",
+                      "if (body.status === \"authenticated\" && body.session && body.session.token) {",
+                      "  pm.environment.set(\"sessionToken\", body.session.token);",
+                      "  pm.environment.set(\"pendingToken\", \"\");",
+                      "}"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "List pending approvals",
+              "request": {
+                "method": "GET",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/device-approvals",
+                  "host": ["{{baseUrl}}"],
+                  "path": ["api", "v1", "auth", "device-approvals"]
+                },
+                "description": "`{ approvals: [{ id, requestingDevice { name, platform }, ip, userAgent, createdAt, expiresAt }] }`. Never contains the match code."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                      "const { approvals } = pm.response.json();",
+                      "pm.test(\"No match code\", () => approvals.forEach((a) => pm.expect(a).to.not.have.property(\"matchCode\")));",
+                      "if (approvals.length > 0) pm.environment.set(\"approvalRequestId\", approvals[0].id);"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Approve request",
+              "request": {
+                "method": "POST",
+                "header": [
+                  {
+                    "key": "Authorization",
+                    "value": "Bearer {{sessionToken}}"
+                  },
+                  { "key": "Content-Type", "value": "application/json" }
+                ],
+                "body": {
+                  "mode": "raw",
+                  "raw": "{\n  \"matchCode\": {{matchCode}}\n}",
+                  "options": { "raw": { "language": "json" } }
+                },
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/device-approvals/{{approvalRequestId}}/approve",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "device-approvals",
+                    "{{approvalRequestId}}",
+                    "approve"
+                  ]
+                },
+                "description": "204. Needs a trusted device. Errors: 400 DEVICE_APPROVAL_CODE_MISMATCH (the request is denied), 403 DEVICE_NOT_TRUSTED, 403 DEVICE_APPROVAL_NOT_AVAILABLE, 404 DEVICE_APPROVAL_NOT_FOUND."
+              },
+              "event": [
+                {
+                  "listen": "test",
+                  "script": {
+                    "type": "text/javascript",
+                    "exec": [
+                      "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Deny request",
+              "request": {
+                "method": "POST",
+                "header": [
+                  { "key": "Authorization", "value": "Bearer {{sessionToken}}" }
+                ],
+                "url": {
+                  "raw": "{{baseUrl}}/api/v1/auth/device-approvals/{{approvalRequestId}}/deny",
+                  "host": ["{{baseUrl}}"],
+                  "path": [
+                    "api",
+                    "v1",
+                    "auth",
+                    "device-approvals",
+                    "{{approvalRequestId}}",
+                    "deny"
+                  ]
+                },
+                "description": "204. Errors: 403 DEVICE_NOT_TRUSTED, 403 DEVICE_APPROVAL_NOT_AVAILABLE, 404 DEVICE_APPROVAL_NOT_FOUND."
               },
               "event": [
                 {

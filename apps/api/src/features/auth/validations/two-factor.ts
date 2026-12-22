@@ -80,13 +80,16 @@ export function parseVerifyRecoveryCode(body: unknown): PendingTwoFactorBody {
   return { pendingToken, code };
 }
 
-export function parseDisableTwoFactor(body: unknown): { code: string } {
-  const source = asObject(body);
+export function parseDisableTwoFactor(body: unknown): { code: string | null } {
+  const source = asObject(body ?? {});
   const issues: ValidationIssue[] = [];
-  const code = readString(source, "code", issues, ANY_TWO_FACTOR_CODE_RULE);
+  const code = readString(source, "code", issues, {
+    ...ANY_TWO_FACTOR_CODE_RULE,
+    required: false,
+  });
   if (code && !TOTP_PATTERN.test(code) && !RECOVERY_PATTERN.test(code)) {
     issues.push({ field: "code", message: ANY_TWO_FACTOR_CODE_RULE.message! });
   }
-  if (issues.length > 0 || !code) throw validationError(issues);
+  if (issues.length > 0) throw validationError(issues);
   return { code };
 }

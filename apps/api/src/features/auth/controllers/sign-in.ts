@@ -64,6 +64,7 @@ export function sendSignInResult(
       pendingToken: result.pendingToken,
       expiresInSeconds: result.expiresInSeconds,
       factors: result.factors,
+      ...(result.approval ? { approval: result.approval } : {}),
       ...mobileDeviceKey,
     });
     return;
