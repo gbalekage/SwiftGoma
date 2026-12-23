@@ -151,7 +151,6 @@ authRouter.post(
   requireAuth(),
   twoFactorUserLimit,
   requestEmailChangeHandler,
-  securityEventsHandler,
 );
 authRouter.post(
   "/email/change/confirm",

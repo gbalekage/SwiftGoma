@@ -14,6 +14,7 @@ import {
 import { recordAuthEvent } from "../utils/auth-events.ts";
 import { maskEmail, normalizeEmail } from "../utils/identifiers.ts";
 import {
+  acquireOtpCooldown,
   clearOtp,
   enqueueOtpEmail,
   issueOtp,
@@ -52,7 +53,10 @@ export async function requestEmailChange(
     where: { email: newEmail },
     select: { id: true },
   });
-  if (taken) return { expiresInMinutes: EXPIRES_IN_MINUTES };
+  if (taken) {
+    await acquireOtpCooldown(EMAIL_CHANGE_TARGET, otpSubject.user(auth.userId));
+    return { expiresInMinutes: EXPIRES_IN_MINUTES };
+  }
 
   const subject = otpSubject.user(auth.userId);
   const changeKey = authRedisKeys.emailChange(auth.userId);

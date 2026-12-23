@@ -26,7 +26,7 @@ import {
   cannotTargetAdmin,
   cannotTargetSelf,
   notSuspended,
-  userDeleted,
+  userDeleted
 } from "../utils/user-errors.ts";
 import type { ListUsersQuery } from "../validations/users.ts";
 
