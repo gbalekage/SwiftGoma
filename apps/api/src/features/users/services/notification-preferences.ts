@@ -38,17 +38,34 @@ function readStoredValue(
   return typeof value === "boolean" ? value : null;
 }
 
+function mergeChosenValues(
+  role: UserRole,
+  stored: Prisma.JsonValue,
+  patch: NotificationValues,
+): NotificationValues {
+  const chosen: NotificationValues = {};
+  for (const category of NOTIFICATION_CATEGORIES_BY_ROLE[role]) {
+    const values: Partial<Record<NotificationChannel, boolean>> = {};
+    for (const channel of NOTIFICATION_CHANNELS_BY_ROLE[role]) {
+      const value =
+        patch[category]?.[channel] ??
+        readStoredValue(stored, category, channel);
+      if (value !== null) values[channel] = value;
+    }
+    if (Object.keys(values).length > 0) chosen[category] = values;
+  }
+  return chosen;
+}
+
 function resolveValues(
   role: UserRole,
   stored: Prisma.JsonValue,
-  patch: NotificationValues = {},
 ): NotificationValues {
   const resolved: NotificationValues = {};
   for (const category of NOTIFICATION_CATEGORIES_BY_ROLE[role]) {
     const values: Partial<Record<NotificationChannel, boolean>> = {};
     for (const channel of NOTIFICATION_CHANNELS_BY_ROLE[role]) {
       values[channel] =
-        patch[category]?.[channel] ??
         readStoredValue(stored, category, channel) ??
         NOTIFICATION_DEFAULTS[category][channel];
     }
@@ -95,15 +112,15 @@ export async function updateNotificationPreferences(
     });
     if (!user) throw userNotFound();
 
-    const categories = resolveValues(
+    const chosen = mergeChosenValues(
       user.role,
       user.notificationPreferences,
       patch,
     );
     await tx.user.update({
       where: { id: userId },
-      data: { notificationPreferences: categories },
+      data: { notificationPreferences: chosen },
     });
-    return toPreferences(user.role, categories);
+    return toPreferences(user.role, resolveValues(user.role, chosen));
   });
 }
