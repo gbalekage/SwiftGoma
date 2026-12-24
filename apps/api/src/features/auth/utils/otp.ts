@@ -91,11 +91,11 @@ function toTarget(delivery: OtpDelivery): OtpTarget {
     : { channel: "sms", purpose: delivery.purpose };
 }
 
-export async function issueOtp(
+export async function acquireOtpCooldown(
   target: OtpTarget,
-  owner: OtpOwner,
-): Promise<{ code: string; expiresInMinutes: number }> {
-  const cooldownKey = authRedisKeys.otpCooldown(target, owner.subject);
+  subject: string,
+): Promise<void> {
+  const cooldownKey = authRedisKeys.otpCooldown(target, subject);
   const acquired = await redis.set(
     cooldownKey,
     "1",
@@ -113,6 +113,14 @@ export async function issueOtp(
       { details: { retryAfterSeconds } },
     );
   }
+}
+
+export async function issueOtp(
+  target: OtpTarget,
+  owner: OtpOwner,
+): Promise<{ code: string; expiresInMinutes: number }> {
+  const cooldownKey = authRedisKeys.otpCooldown(target, owner.subject);
+  await acquireOtpCooldown(target, owner.subject);
 
   const code = generateNumericCode(CODE_LENGTH);
   const key = authRedisKeys.otp(target, owner.subject);

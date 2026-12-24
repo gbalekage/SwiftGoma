@@ -4,9 +4,13 @@ import { logger } from "../lib/logger.ts";
 import { closeRedisConnection, createRedisConnection } from "../lib/redis.ts";
 
 export interface QueuePayloads {
-  system: { sentAt: string };
+  system: { sentAt?: string };
   email: EmailJob;
 }
+
+export const SYSTEM_JOBS = {
+  accountPurge: "account-purge",
+} as const;
 
 export type QueueName = keyof QueuePayloads;
 

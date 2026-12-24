@@ -133,3 +133,5 @@ export const PASSKEY_POLICY = {
 export const REAUTH_POLICY = {
   windowSeconds: 300,
 } as const;
+
+export const ACCOUNT_DELETION_GRACE_DAYS = 30;

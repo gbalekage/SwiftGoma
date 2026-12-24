@@ -1,8 +1,10 @@
 import type { Request, RequestHandler, Response } from "express";
 import { forbidden, unauthorized } from "../../../errors/app-error.ts";
 import { logger } from "../../../lib/logger.ts";
+import { signedInUserLimit } from "../../../middlewares/auth-rate-limit.ts";
 import { CLIENT_ALLOWED_ROLES } from "../config/auth-policy.ts";
 import type { AuthClient, AuthContext } from "../types.ts";
+import { accountPendingDeletion } from "../utils/account-errors.ts";
 import { clearSessionCookie, extractSessionToken } from "../utils/cookies.ts";
 import {
   isTwoFactorSatisfied,
@@ -12,6 +14,7 @@ import {
 
 export interface RequireAuthOptions {
   allowPendingTwoFactor?: boolean;
+  allowPendingDeletion?: boolean;
 }
 
 async function authenticate(
@@ -44,6 +47,10 @@ async function authenticate(
     );
   }
 
+  if (session.deletionScheduledAt !== null && !options.allowPendingDeletion) {
+    throw accountPendingDeletion();
+  }
+
   const auth: AuthContext = {
     userId: session.userId,
     role: session.role,
@@ -53,6 +60,7 @@ async function authenticate(
     client,
     twoFactorSatisfied,
     sessionCreatedAt: session.createdAt,
+    deletionScheduledAt: session.deletionScheduledAt,
   };
   res.locals.auth = auth;
 
@@ -63,7 +71,10 @@ async function authenticate(
 
 export function requireAuth(options: RequireAuthOptions = {}): RequestHandler {
   return (req, res, next) => {
-    authenticate(req, res, options).then(() => next(), next);
+    authenticate(req, res, options).then(
+      () => signedInUserLimit(req, res, next),
+      next,
+    );
   };
 }
 

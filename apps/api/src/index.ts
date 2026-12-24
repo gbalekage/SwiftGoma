@@ -1,11 +1,13 @@
 import { app } from "./app.ts";
-import { env } from "./config/env.ts";
+import { env, productionEnvWarnings } from "./config/env.ts";
 import { logger } from "./lib/logger.ts";
 import { closeMailer } from "./lib/mailer.ts";
 import { checkDatabase, closeDatabase } from "./lib/prisma.ts";
 import { closeRealtime, initRealtime } from "./lib/realtime.ts";
 import { closeRedis, connectRedis, waitForRedis } from "./lib/redis.ts";
 import { closeQueues, producerConnection } from "./queues/index.ts";
+
+for (const warning of productionEnvWarnings()) logger.warn(warning);
 
 try {
   await Promise.all([

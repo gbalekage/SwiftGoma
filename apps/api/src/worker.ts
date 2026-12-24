@@ -1,12 +1,15 @@
 import { logger } from "./lib/logger.ts";
 import { closeMailer, verifyMailer } from "./lib/mailer.ts";
+import { closeDatabase } from "./lib/prisma.ts";
 import {
+  closeRedis,
   closeRedisConnection,
   createRedisConnection,
   waitForRedis,
 } from "./lib/redis.ts";
 import { closeQueues } from "./queues/index.ts";
 import { startWorkers } from "./workers/index.ts";
+import { scheduleSystemJobs } from "./workers/system.ts";
 
 process.on("unhandledRejection", (reason) => {
   logger.error({ err: reason }, "Unhandled rejection");
@@ -35,6 +38,12 @@ logger.info(
   `Worker process started (${workers.map((w) => w.name).join(", ")})`,
 );
 
+try {
+  await scheduleSystemJobs();
+} catch (err) {
+  logger.error({ err }, "System job schedulers could not be registered");
+}
+
 let shuttingDown = false;
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
@@ -47,6 +56,7 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
       await closeQueues();
       closeMailer();
       await closeRedisConnection(workerConnection);
+      await Promise.all([closeRedis(), closeDatabase()]);
       process.exit(0);
     } catch (err) {
       logger.error({ err }, "Error during worker shutdown");

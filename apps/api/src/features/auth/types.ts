@@ -67,6 +67,10 @@ export type AuthEventType =
   | "account.suspended"
   | "account.reactivated"
   | "account.deleted"
+  | "account.deletion_scheduled"
+  | "account.restored"
+  | "email.change_requested"
+  | "email.changed"
   | "login.succeeded"
   | "login.failed"
   | "session.logout"
@@ -120,6 +124,8 @@ export type SessionRevokeReason =
   | "two_factor_reset"
   | "account_suspended"
   | "account_deleted"
+  | "account_deletion_scheduled"
+  | "email_changed"
   | "admin";
 
 // ─── Redis payloads ───
@@ -169,6 +175,7 @@ export interface CachedSession {
   expiresAt: number;
   absoluteExpiresAt: number;
   createdAt: number;
+  deletionScheduledAt: number | null;
 }
 
 export interface AuthContext {
@@ -180,4 +187,5 @@ export interface AuthContext {
   client: AuthClient;
   twoFactorSatisfied: boolean;
   sessionCreatedAt: number;
+  deletionScheduledAt: number | null;
 }

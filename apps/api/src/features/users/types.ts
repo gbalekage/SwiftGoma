@@ -21,6 +21,7 @@ export type PublicUser = Pick<
   | "twoFactorMethod"
   | "lastLoginAt"
   | "createdAt"
+  | "deletionScheduledAt"
 >;
 
 export const PUBLIC_USER_SELECT = {
@@ -36,4 +37,5 @@ export const PUBLIC_USER_SELECT = {
   twoFactorMethod: true,
   lastLoginAt: true,
   createdAt: true,
+  deletionScheduledAt: true,
 } as const satisfies Record<keyof PublicUser, true>;

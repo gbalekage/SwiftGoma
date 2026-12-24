@@ -22,6 +22,7 @@ export const authRedisKeys = {
   passwordSignInLock: (subject: string) => `auth:pw-lock:${subject}`,
   passwordUserFailures: (userId: string) => `auth:pw-user-fail:${userId}`,
   passwordUserLock: (userId: string) => `auth:pw-user-lock:${userId}`,
+  emailChange: (userId: string) => `auth:email-change:${userId}`,
 } as const;
 
 export const AUTH_REDIS_TTL_SECONDS = {
@@ -43,5 +44,6 @@ export const AUTH_RATE_LIMITERS = {
   twoFactorUser: "auth-2fa-user",
   riderInvitationIp: "auth-rider-invite-ip",
   adminUser: "admin-user",
+  apiUser: "api-user",
   deviceApprovalPoll: "auth-device-approval-poll",
 } as const;

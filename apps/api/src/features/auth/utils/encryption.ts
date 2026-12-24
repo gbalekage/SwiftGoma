@@ -1,17 +1,23 @@
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
-import { env } from "../../../config/env.ts";
+import { env, previousEncryptionKeys } from "../../../config/env.ts";
 
 const ALGORITHM = "aes-256-gcm";
 const IV_LENGTH = 12;
 const TAG_LENGTH = 16;
 
-export const CURRENT_KEY_VERSION = 1;
+export const CURRENT_KEY_VERSION = env.AUTH_ENCRYPTION_KEY_VERSION;
 
 function keyFor(version: number): Buffer {
-  if (version !== CURRENT_KEY_VERSION) {
-    throw new Error(`Unknown encryption key version ${version}`);
+  const key =
+    version === CURRENT_KEY_VERSION
+      ? env.AUTH_ENCRYPTION_KEY
+      : previousEncryptionKeys.get(version);
+  if (key === undefined) {
+    throw new Error(
+      `Unknown encryption key version ${version}: add it to AUTH_ENCRYPTION_PREVIOUS_KEYS`,
+    );
   }
-  return Buffer.from(env.AUTH_ENCRYPTION_KEY, "base64url");
+  return Buffer.from(key, "base64url");
 }
 
 export function encryptSecret(plaintext: Uint8Array): {

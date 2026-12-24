@@ -1,6 +1,10 @@
 import { renderLayout, type RenderedEmail } from "../layout.ts";
 
-export type OtpPurpose = "sign-in" | "email-verification" | "password-reset";
+export type OtpPurpose =
+  | "sign-in"
+  | "email-verification"
+  | "password-reset"
+  | "email-change";
 
 const COPY: Record<OtpPurpose, { title: string; intro: string }> = {
   "sign-in": {
@@ -16,6 +20,11 @@ const COPY: Record<OtpPurpose, { title: string; intro: string }> = {
     title: "Réinitialisez votre mot de passe",
     intro:
       "Utilisez ce code pour choisir un nouveau mot de passe pour votre compte SwiftGoma.",
+  },
+  "email-change": {
+    title: "Confirmez votre nouvelle adresse e-mail",
+    intro:
+      "Utilisez ce code pour confirmer votre nouvelle adresse e-mail sur SwiftGoma.",
   },
 };
 
