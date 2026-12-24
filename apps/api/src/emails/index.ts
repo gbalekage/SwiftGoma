@@ -21,6 +21,7 @@ import { accountDeletionScheduledEmail } from "./templates/account-deletion-sche
 import { accountReactivatedEmail } from "./templates/account-reactivated.ts";
 import { accountRestoredEmail } from "./templates/account-restored.ts";
 import { accountSuspendedEmail } from "./templates/account-suspended.ts";
+import { avatarRemovedEmail } from "./templates/avatar-removed.ts";
 import { emailChangedNewEmail } from "./templates/email-changed-new.ts";
 import { emailChangedOldEmail } from "./templates/email-changed-old.ts";
 import { twoFactorResetEmail } from "./templates/two-factor-reset.ts";
@@ -48,6 +49,7 @@ const templates = {
   "account-deleted": accountDeletedEmail,
   "account-suspended": accountSuspendedEmail,
   "account-reactivated": accountReactivatedEmail,
+  "avatar-removed": avatarRemovedEmail,
   "email-changed-old": emailChangedOldEmail,
   "email-changed-new": emailChangedNewEmail,
   "two-factor-reset": twoFactorResetEmail,

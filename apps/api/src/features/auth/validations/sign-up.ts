@@ -1,3 +1,4 @@
+import { readName } from "../../users/validations/common.ts";
 import {
   asObject,
   EMAIL_RULE,
@@ -9,8 +10,6 @@ import {
   type ValidationIssue,
 } from "./common.ts";
 
-const NAME_PATTERN = /^[\p{L}\p{M}][\p{L}\p{M}' .-]*$/u;
-
 export interface SignUpBody {
   email: string;
   name: string;
@@ -20,15 +19,9 @@ export function parseSignUp(body: unknown): SignUpBody {
   const source = asObject(body);
   const issues: ValidationIssue[] = [];
   const email = readString(source, "email", issues, EMAIL_RULE);
-  const name = readString(source, "name", issues, {
-    required: true,
-    min: 2,
-    max: 80,
-    pattern: NAME_PATTERN,
-    message: "Invalid name",
-  });
+  const name = readName(source, "name", issues, { required: true });
   if (issues.length > 0 || !email || !name) throw validationError(issues);
-  return { email, name: name.replace(/\s+/g, " ") };
+  return { email, name };
 }
 
 export function parseSignUpResend(body: unknown): { email: string } {

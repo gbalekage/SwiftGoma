@@ -92,6 +92,11 @@ export const env = Object.freeze({
   WEBAUTHN_RP_ID: readString("WEBAUTHN_RP_ID", ""),
   WEBAUTHN_ORIGINS: readList("WEBAUTHN_ORIGINS"),
   TURNSTILE_SECRET_KEY: readString("TURNSTILE_SECRET_KEY", ""),
+  R2_ACCOUNT_ID: readString("R2_ACCOUNT_ID", ""),
+  R2_ACCESS_KEY_ID: readString("R2_ACCESS_KEY_ID", ""),
+  R2_SECRET_ACCESS_KEY: readString("R2_SECRET_ACCESS_KEY", ""),
+  R2_BUCKET: readString("R2_BUCKET", ""),
+  R2_PUBLIC_BASE_URL: readString("R2_PUBLIC_BASE_URL", "").replace(/\/+$/, ""),
 });
 
 if (env.INFOBIP_BASE_URL && !env.INFOBIP_API_KEY) {
@@ -205,6 +210,14 @@ if (errors.length > 0) {
 
 export const isProduction = env.NODE_ENV === "production";
 
+export const isStorageConfigured = Boolean(
+  env.R2_ACCOUNT_ID &&
+  env.R2_ACCESS_KEY_ID &&
+  env.R2_SECRET_ACCESS_KEY &&
+  env.R2_BUCKET &&
+  env.R2_PUBLIC_BASE_URL,
+);
+
 export function productionEnvWarnings(): string[] {
   if (!isProduction) return [];
   const warnings: string[] = [];
@@ -216,6 +229,11 @@ export function productionEnvWarnings(): string[] {
   if (env.TRUST_PROXY === 0) {
     warnings.push(
       "TRUST_PROXY is 0: behind a proxy, req.ip is the proxy address (rate limits, logs and Turnstile use it)",
+    );
+  }
+  if (!isStorageConfigured) {
+    warnings.push(
+      "R2 storage is not fully configured (R2_* variables): profile photo uploads answer 503",
     );
   }
   return warnings;

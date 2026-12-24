@@ -8,6 +8,7 @@ import {
 import { logger } from "../../../lib/logger.ts";
 import { prisma } from "../../../lib/prisma.ts";
 import { redis } from "../../../lib/redis.ts";
+import { deletePublicObjectLater } from "../../../lib/storage.ts";
 import { PUBLIC_USER_SELECT, type PublicUser } from "../../users/types.ts";
 import { ACCOUNT_DELETION_GRACE_DAYS } from "../config/auth-policy.ts";
 import { authRedisKeys } from "../config/redis-keys.ts";
@@ -79,6 +80,7 @@ export async function deleteAccount(
       name: true,
       role: true,
       status: true,
+      avatarKey: true,
       _count: { select: { ownedShops: true } },
     },
   });
@@ -104,6 +106,9 @@ export async function deleteAccount(
         deletionScheduledAt: null,
         twoFactorEnabled: false,
         twoFactorMethod: null,
+        avatarKey: null,
+        notificationPreferences: {},
+        locale: "fr",
         status: UserStatus.deleted,
         deletedAt: now,
       },
@@ -114,6 +119,19 @@ export async function deleteAccount(
     await tx.passkey.deleteMany({ where: { userId } });
     await tx.totpSecret.deleteMany({ where: { userId } });
     await tx.recoveryCode.deleteMany({ where: { userId } });
+    await tx.userAddress.deleteMany({ where: { userId } });
+    await tx.sellerProfile.updateMany({
+      where: { userId },
+      data: { legalName: null, rccmNumber: null, kycDecisionReason: null },
+    });
+    await tx.riderProfile.updateMany({
+      where: { userId },
+      data: {
+        payoutPhone: null,
+        payoutPhoneVerifiedAt: null,
+        payoutOperator: null,
+      },
+    });
     await tx.deviceApprovalRequest.updateMany({
       where: { userId, status: DeviceApprovalStatus.pending },
       data: { status: DeviceApprovalStatus.expired },
@@ -125,6 +143,13 @@ export async function deleteAccount(
     return true;
   });
   if (!deleted) return "already_deleted";
+
+  if (user.avatarKey) {
+    deletePublicObjectLater(user.avatarKey, {
+      userId,
+      reason: "account_deleted",
+    });
+  }
 
   await revokeUserSessions(userId, "account_deleted");
   await redis

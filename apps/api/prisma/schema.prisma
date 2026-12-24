@@ -138,26 +138,65 @@ enum SensitiveActionMethod {
     @@map("sensitive_action_method")
 }
 
+enum KycStatus {
+    not_started
+    submitted
+    in_review
+    more_info_requested
+    approved
+    rejected
+
+    @@map("kyc_status")
+}
+
+enum SellerBusinessType {
+    individual
+    company
+
+    @@map("seller_business_type")
+}
+
+enum MobileMoneyOperator {
+    vodacom_mpesa
+    orange_money
+    airtel_money
+    africell_money
+
+    @@map("mobile_money_operator")
+}
+
+enum RiderVehicleType {
+    motorcycle
+    bicycle
+    car
+    on_foot
+
+    @@map("rider_vehicle_type")
+}
+
 // ======= Models ========
 
 model User {
-    id                  String           @id @default(uuid()) @db.Uuid
-    email               String           @unique
-    emailVerifiedAt     DateTime?        @map("email_verified_at")
-    phone               String?          @unique
-    phoneVerifiedAt     DateTime?        @map("phone_verified_at")
-    name                String?
-    role                UserRole
-    passwordHash        String?          @map("password_hash")
-    passwordChangedAt   DateTime?        @map("password_changed_at")
-    twoFactorEnabled    Boolean          @default(false) @map("two_factor_enabled")
-    twoFactorMethod     TwoFactorMethod? @map("two_factor_method")
-    status              UserStatus       @default(active)
-    lastLoginAt         DateTime?        @map("last_login_at")
-    createdAt           DateTime         @default(now()) @map("created_at")
-    updatedAt           DateTime         @updatedAt @map("updated_at")
-    deletedAt           DateTime?        @map("deleted_at")
-    deletionScheduledAt DateTime?        @map("deletion_scheduled_at")
+    id                      String           @id @default(uuid()) @db.Uuid
+    email                   String           @unique
+    emailVerifiedAt         DateTime?        @map("email_verified_at")
+    phone                   String?          @unique
+    phoneVerifiedAt         DateTime?        @map("phone_verified_at")
+    name                    String?
+    role                    UserRole
+    passwordHash            String?          @map("password_hash")
+    passwordChangedAt       DateTime?        @map("password_changed_at")
+    twoFactorEnabled        Boolean          @default(false) @map("two_factor_enabled")
+    twoFactorMethod         TwoFactorMethod? @map("two_factor_method")
+    status                  UserStatus       @default(active)
+    lastLoginAt             DateTime?        @map("last_login_at")
+    createdAt               DateTime         @default(now()) @map("created_at")
+    updatedAt               DateTime         @updatedAt @map("updated_at")
+    deletedAt               DateTime?        @map("deleted_at")
+    deletionScheduledAt     DateTime?        @map("deletion_scheduled_at")
+    avatarKey               String?          @map("avatar_key")
+    locale                  String           @default("fr")
+    notificationPreferences Json             @default("{}") @map("notification_preferences") @db.JsonB
 
     oauthAccounts                OAuthAccount[]
     passkeys                     Passkey[]
@@ -175,6 +214,10 @@ model User {
     riderInvitationUsed          RiderInvitation?              @relation("RiderInvitationUsedBy")
     sensitiveActionConfirmations SensitiveActionConfirmation[]
     adminAuditActions            AdminAuditLog[]               @relation("AdminAuditActor")
+    addresses                    UserAddress[]
+    sellerProfile                SellerProfile?                @relation("SellerProfileUser")
+    sellerProfilesReviewed       SellerProfile[]               @relation("SellerProfileReviewer")
+    riderProfile                 RiderProfile?
 
     @@index([role, status])
     @@index([deletionScheduledAt])
@@ -467,4 +510,61 @@ model AdminAuditLog {
     @@index([action, createdAt])
     @@index([sessionId])
     @@map("admin_audit_logs")
+}
+
+model UserAddress {
+    id           String   @id @default(uuid()) @db.Uuid
+    userId       String   @map("user_id") @db.Uuid
+    label        String
+    latitude     Decimal  @db.Decimal(9, 6)
+    longitude    Decimal  @db.Decimal(9, 6)
+    accuracyM    Int?     @map("accuracy_m")
+    reference    String
+    quarter      String?
+    contactName  String?  @map("contact_name")
+    contactPhone String?  @map("contact_phone")
+    instructions String?
+    isDefault    Boolean  @default(false) @map("is_default")
+    createdAt    DateTime @default(now()) @map("created_at")
+    updatedAt    DateTime @updatedAt @map("updated_at")
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@index([userId, createdAt])
+    @@map("user_addresses")
+}
+
+model SellerProfile {
+    userId            String              @id @map("user_id") @db.Uuid
+    legalName         String?             @map("legal_name")
+    businessType      SellerBusinessType? @map("business_type")
+    rccmNumber        String?             @map("rccm_number")
+    kycStatus         KycStatus           @default(not_started) @map("kyc_status")
+    kycSubmittedAt    DateTime?           @map("kyc_submitted_at")
+    kycReviewedAt     DateTime?           @map("kyc_reviewed_at")
+    kycReviewedById   String?             @map("kyc_reviewed_by") @db.Uuid
+    kycDecisionReason String?             @map("kyc_decision_reason")
+    createdAt         DateTime            @default(now()) @map("created_at")
+    updatedAt         DateTime            @updatedAt @map("updated_at")
+
+    user          User  @relation("SellerProfileUser", fields: [userId], references: [id], onDelete: Cascade)
+    kycReviewedBy User? @relation("SellerProfileReviewer", fields: [kycReviewedById], references: [id], onDelete: SetNull)
+
+    @@index([kycStatus, kycSubmittedAt])
+    @@index([kycReviewedById])
+    @@map("seller_profiles")
+}
+
+model RiderProfile {
+    userId                String               @id @map("user_id") @db.Uuid
+    payoutPhone           String?              @map("payout_phone")
+    payoutPhoneVerifiedAt DateTime?            @map("payout_phone_verified_at")
+    payoutOperator        MobileMoneyOperator? @map("payout_operator")
+    vehicleType           RiderVehicleType?    @map("vehicle_type")
+    createdAt             DateTime             @default(now()) @map("created_at")
+    updatedAt             DateTime             @updatedAt @map("updated_at")
+
+    user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+    @@map("rider_profiles")
 }

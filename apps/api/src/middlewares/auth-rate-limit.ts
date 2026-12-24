@@ -112,3 +112,19 @@ export const deviceApprovalPollLimit = authLimiter(
   30,
   pendingTokenKey,
 );
+
+export const profileWriteLimit = authLimiter(
+  AUTH_RATE_LIMITERS.profileWrite,
+  15 * MINUTE_MS,
+  60,
+  userKey,
+  true,
+);
+
+export const avatarUploadLimit = authLimiter(
+  AUTH_RATE_LIMITERS.avatarUpload,
+  60 * MINUTE_MS,
+  10,
+  userKey,
+  true,
+);

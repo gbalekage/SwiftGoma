@@ -46,4 +46,6 @@ export const AUTH_RATE_LIMITERS = {
   adminUser: "admin-user",
   apiUser: "api-user",
   deviceApprovalPoll: "auth-device-approval-poll",
+  profileWrite: "users-profile-write",
+  avatarUpload: "users-avatar-upload",
 } as const;

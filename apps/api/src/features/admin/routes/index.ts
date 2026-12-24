@@ -6,6 +6,7 @@ import {
   getUserHandler,
   listUsersHandler,
   reactivateUserHandler,
+  removeUserAvatarHandler,
   resetUserTwoFactorHandler,
   revokeUserSessionsHandler,
   suspendUserHandler,
@@ -24,4 +25,5 @@ adminRouter.post("/users/:id/suspend", suspendUserHandler);
 adminRouter.post("/users/:id/reactivate", reactivateUserHandler);
 adminRouter.post("/users/:id/sessions/revoke", revokeUserSessionsHandler);
 adminRouter.post("/users/:id/two-factor/reset", resetUserTwoFactorHandler);
+adminRouter.delete("/users/:id/avatar", removeUserAvatarHandler);
 adminRouter.delete("/users/:id", deleteUserHandler);

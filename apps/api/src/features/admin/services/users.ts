@@ -4,6 +4,7 @@ import { UserRole, UserStatus } from "../../../generated/prisma/enums.ts";
 import { logger } from "../../../lib/logger.ts";
 import { prisma } from "../../../lib/prisma.ts";
 import { redis } from "../../../lib/redis.ts";
+import { deletePublicObjectLater, publicUrl } from "../../../lib/storage.ts";
 import { authRedisKeys } from "../../auth/config/redis-keys.ts";
 import { deleteAccount } from "../../auth/services/account.ts";
 import { expirePendingApprovals } from "../../auth/services/device-approval.ts";
@@ -20,13 +21,18 @@ import type { RequestMeta } from "../../auth/utils/request-context.ts";
 import { queueSecurityEmail } from "../../auth/utils/security-email.ts";
 import { revokeUserSessions } from "../../auth/utils/session.ts";
 import { twoFactorNotEnabled } from "../../auth/utils/two-factor-errors.ts";
+import { listAddresses } from "../../users/services/addresses.ts";
+import {
+  avatarChangedMeanwhile,
+  avatarNotSet,
+} from "../../users/utils/user-errors.ts";
 import { recordAdminAction, type AdminActionInput } from "../utils/audit.ts";
 import {
   alreadySuspended,
   cannotTargetAdmin,
   cannotTargetSelf,
   notSuspended,
-  userDeleted
+  userDeleted,
 } from "../utils/user-errors.ts";
 import type { ListUsersQuery } from "../validations/users.ts";
 
@@ -116,17 +122,35 @@ const ADMIN_USER_SELECT = {
   createdAt: true,
   lastLoginAt: true,
   deletionScheduledAt: true,
+  avatarKey: true,
 } as const;
+
+function withAvatarUrl<T extends { avatarKey: string | null }>(row: T) {
+  const { avatarKey, ...user } = row;
+  return { ...user, avatarUrl: publicUrl(avatarKey) };
+}
 
 export async function listUsers(query: ListUsersQuery) {
   const where: Prisma.UserWhereInput = {
     ...(query.role ? { role: query.role } : {}),
     ...(query.status ? { status: query.status } : {}),
+    ...(query.createdFrom || query.createdTo
+      ? {
+          createdAt: {
+            ...(query.createdFrom ? { gte: query.createdFrom } : {}),
+            ...(query.createdTo ? { lte: query.createdTo } : {}),
+          },
+        }
+      : {}),
+    ...(query.phoneVerified === null
+      ? {}
+      : { phoneVerifiedAt: query.phoneVerified ? { not: null } : null }),
     ...(query.q
       ? {
           OR: [
             { email: { contains: query.q, mode: "insensitive" as const } },
             { name: { contains: query.q, mode: "insensitive" as const } },
+            { phone: { contains: query.q } },
           ],
         }
       : {}),
@@ -140,7 +164,7 @@ export async function listUsers(query: ListUsersQuery) {
     ...(query.cursor ? { cursor: { id: query.cursor }, skip: 1 } : {}),
   });
 
-  const items = rows.slice(0, query.limit);
+  const items = rows.slice(0, query.limit).map(withAvatarUrl);
   return {
     items,
     nextCursor: rows.length > query.limit ? (items.at(-1)?.id ?? null) : null,
@@ -152,16 +176,41 @@ export async function getUserDetail(id: string) {
     where: { id },
     select: {
       ...ADMIN_USER_SELECT,
+      locale: true,
       twoFactorMethod: true,
       passwordHash: true,
       _count: { select: { passkeys: true } },
       oauthAccounts: { select: { provider: true } },
+      sellerProfile: {
+        select: {
+          businessType: true,
+          legalName: true,
+          rccmNumber: true,
+          kycStatus: true,
+          kycSubmittedAt: true,
+          kycReviewedAt: true,
+          kycReviewedById: true,
+          kycDecisionReason: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      },
+      riderProfile: {
+        select: {
+          payoutPhone: true,
+          payoutPhoneVerifiedAt: true,
+          payoutOperator: true,
+          vehicleType: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      },
     },
   });
   if (!user) throw userNotFound();
 
   const now = new Date();
-  const [sessions, devices, events] = await Promise.all([
+  const [sessions, devices, events, addresses] = await Promise.all([
     prisma.session.findMany({
       where: { userId: id, revokedAt: null, expiresAt: { gt: now } },
       select: {
@@ -194,12 +243,20 @@ export async function getUserDetail(id: string) {
       orderBy: { id: "desc" },
       take: 50,
     }),
+    listAddresses(id),
   ]);
 
-  const { passwordHash, _count, oauthAccounts, twoFactorMethod, ...profile } =
-    user;
+  const {
+    passwordHash,
+    _count,
+    oauthAccounts,
+    twoFactorMethod,
+    sellerProfile,
+    riderProfile,
+    ...profile
+  } = user;
   return {
-    user: profile,
+    user: withAvatarUrl(profile),
     signInMethods: {
       passwordSet: passwordHash !== null,
       passkeys: _count.passkeys,
@@ -207,6 +264,9 @@ export async function getUserDetail(id: string) {
       twoFactorEnabled: profile.twoFactorEnabled,
       twoFactorMethod,
     },
+    addresses,
+    sellerProfile,
+    riderProfile,
     sessions,
     devices,
     events: events.map(toSecurityEventItem),
@@ -224,6 +284,7 @@ async function loadTarget(auth: AuthContext, id: string) {
       role: true,
       status: true,
       twoFactorEnabled: true,
+      avatarKey: true,
     },
   });
   if (!user) throw userNotFound();
@@ -253,11 +314,12 @@ function audit(
   };
 }
 
-function adminSummary(id: string) {
-  return prisma.user.findUniqueOrThrow({
+async function adminSummary(id: string) {
+  const row = await prisma.user.findUniqueOrThrow({
     where: { id },
     select: ADMIN_USER_SELECT,
   });
+  return withAvatarUrl(row);
 }
 
 export async function suspendUser(
@@ -332,6 +394,41 @@ export async function reactivateUser(
   return { user: await adminSummary(id) };
 }
 
+export async function adminRemoveAvatar(
+  auth: AuthContext,
+  id: string,
+  reason: string,
+  meta: RequestMeta,
+) {
+  const target = await loadTarget(auth, id);
+  const { avatarKey } = target;
+  if (!avatarKey) throw avatarNotSet();
+
+  await prisma.$transaction(async (tx) => {
+    const { count } = await tx.user.updateMany({
+      where: { id, avatarKey },
+      data: { avatarKey: null },
+    });
+    if (count === 0) throw avatarChangedMeanwhile();
+    await recordAdminAction(
+      audit(auth, meta, "user.avatar_removed", id, reason),
+      tx,
+    );
+  });
+
+  deletePublicObjectLater(avatarKey, {
+    userId: id,
+    reason: "avatar_removed_by_admin",
+  });
+  queueSecurityEmail({
+    template: "avatar-removed",
+    to: target.email,
+    data: { name: target.name ?? target.email },
+  });
+
+  return { user: await adminSummary(id) };
+}
+
 export async function adminDeleteUser(
   auth: AuthContext,
   id: string,
@@ -387,4 +484,3 @@ export async function adminResetTwoFactor(
     userAgent: meta.userAgent,
   });
 }
-
