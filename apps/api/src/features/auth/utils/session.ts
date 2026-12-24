@@ -92,7 +92,14 @@ export async function createSession(
   return { token, sessionId: session.id, expiresAt, absoluteExpiresAt };
 }
 
+// While Redis is down, ioredis queues commands instead of failing: skip the
+// cache so that sessions are read from the database right away.
+function isCacheReady(): boolean {
+  return redis.status === "ready";
+}
+
 async function readCachedSession(key: string): Promise<CachedSession | null> {
+  if (!isCacheReady()) return null;
   try {
     const raw = await redis.get(key);
     if (!raw) return null;
@@ -116,7 +123,7 @@ async function writeCachedSession(
     AUTH_REDIS_TTL_SECONDS.sessionCache,
     Math.floor((session.expiresAt - Date.now()) / 1000),
   );
-  if (ttl <= 0) return;
+  if (ttl <= 0 || !isCacheReady()) return;
   try {
     await redis.set(key, JSON.stringify(session), "EX", ttl);
   } catch (err) {

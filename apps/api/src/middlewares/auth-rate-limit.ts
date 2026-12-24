@@ -39,6 +39,7 @@ function authLimiter(
   windowMs: number,
   limit: number,
   keyGenerator: (req: Request, res: Response) => string,
+  passOnStoreError = false,
 ) {
   return rateLimit({
     windowMs,
@@ -46,7 +47,7 @@ function authLimiter(
     standardHeaders: "draft-8",
     legacyHeaders: false,
     store: createRateLimitStore(name),
-    passOnStoreError: false,
+    passOnStoreError,
     keyGenerator,
     handler: (_req, _res, next) => {
       next(
@@ -102,6 +103,7 @@ export const signedInUserLimit = authLimiter(
   15 * MINUTE_MS,
   300,
   userKey,
+  true,
 );
 
 export const deviceApprovalPollLimit = authLimiter(
