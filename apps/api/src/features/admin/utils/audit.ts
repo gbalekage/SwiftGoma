@@ -7,7 +7,8 @@ export type AdminAuditAction =
   | "user.suspended"
   | "user.reactivated"
   | "user.deleted"
-  | "user.sessions_revoked";
+  | "user.sessions_revoked"
+  | "user.avatar_removed";
 
 export interface AdminActionInput {
   actorUserId: string | null;

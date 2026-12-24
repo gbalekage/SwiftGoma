@@ -7,6 +7,7 @@ import {
 } from "../../auth/utils/request-context.ts";
 import {
   adminDeleteUser,
+  adminRemoveAvatar,
   adminResetTwoFactor,
   adminRevokeSessions,
   getUserDetail,
@@ -56,4 +57,5 @@ export const suspendUserHandler = actionHandler(suspendUser);
 export const reactivateUserHandler = actionHandler(reactivateUser);
 export const revokeUserSessionsHandler = actionHandler(adminRevokeSessions);
 export const resetUserTwoFactorHandler = actionHandler(adminResetTwoFactor);
+export const removeUserAvatarHandler = actionHandler(adminRemoveAvatar);
 export const deleteUserHandler = actionHandler(adminDeleteUser, 204);

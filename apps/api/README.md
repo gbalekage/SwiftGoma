@@ -43,11 +43,39 @@ Le téléphone n'est plus une condition de compte : tous les rôles se connecten
 ## Compte : suppression, e-mail, historique
 
 - Suppression : `DELETE /auth/account` (réauth récente, corps facultatif `{ reason }`, 500 caractères au plus). Le compte est supprimé 30 jours plus tard (`ACCOUNT_DELETION_GRACE_DAYS`). Toutes les sessions sont fermées, y compris celle en cours. Un admin (`ADMIN_CANNOT_SELF_DELETE`) ou un propriétaire de boutique (`SHOP_OWNER_CANNOT_DELETE`) ne peut pas supprimer son compte.
-- Pendant les 30 jours, la connexion reste possible avec toutes les méthodes, mais toute route renvoie `403 ACCOUNT_PENDING_DELETION`, sauf `GET /auth/session` (qui renvoie `deletionScheduledAt`), `POST /auth/sign-out`, la configuration de la 2FA et `POST /auth/account/restore`, qui annule la suppression tout de suite.
-- Suppression définitive : la tâche `account-purge` de la file `system` tourne tous les jours à 02:00 UTC dans le worker (job scheduler BullMQ, déclaré au démarrage du worker, sans doublon). Elle anonymise les comptes arrivés à échéance : l'e-mail devient `deleted+{id}@deleted.invalid`, les moyens de connexion sont effacés et les appareils révoqués ; la ligne `users` et les `auth_events` restent. Un compte qui possède une boutique est sauté. Lancement manuel, worker démarré : `npm run accounts:purge`.
+- Pendant les 30 jours, la connexion reste possible avec toutes les méthodes, mais toute route renvoie `403 ACCOUNT_PENDING_DELETION`, sauf `GET /auth/session` (qui renvoie `deletionScheduledAt`), `GET /users/me`, `POST /auth/sign-out`, la configuration de la 2FA et `POST /auth/account/restore`, qui annule la suppression tout de suite.
+- Suppression définitive : la tâche `account-purge` de la file `system` tourne tous les jours à 02:00 UTC dans le worker (job scheduler BullMQ, déclaré au démarrage du worker, sans doublon). Elle anonymise les comptes arrivés à échéance : l'e-mail devient `deleted+{id}@deleted.invalid`, les moyens de connexion sont effacés et les appareils révoqués ; la ligne `users` et les `auth_events` restent. Les adresses et la photo sont supprimées, les préférences vidées, et les données personnelles des profils vendeur et livreur effacées. Un compte qui possède une boutique est sauté. Lancement manuel, worker démarré : `npm run accounts:purge`.
 - Changement d'e-mail : `POST /auth/email/change/request` (réauth récente, `{ newEmail }`) puis `POST /auth/email/change/confirm` (`{ code }`, reçu sur la nouvelle adresse). Une adresse déjà prise reçoit la même réponse et rien n'est envoyé. À la confirmation, les autres sessions sont fermées et l'ancienne adresse est prévenue. Les comptes Google et Apple liés ne changent pas.
 - Historique : `GET /auth/security-events?cursor=&limit=` (20 par défaut, 50 au plus), réponse `{ items, nextCursor }`.
-- Admin (`/api/v1/admin`) : `GET /users` (`q`, `role`, `status`, `cursor`, `limit`), `GET /users/:id`, et les actions `POST /users/:id/suspend`, `/reactivate`, `/sessions/revoke`, `/two-factor/reset` et `DELETE /users/:id` (suppression immédiate). Toutes demandent `{ reason }` (10 à 500 caractères) et écrivent une ligne dans `admin_audit_logs`. La suppression et la réinitialisation de la 2FA demandent une réauth récente de l'admin. Un admin ne peut agir ni sur lui-même ni sur un autre admin.
+- Admin (`/api/v1/admin`) : `GET /users` (`q`, `role`, `status`, `createdFrom`, `createdTo`, `phoneVerified`, `cursor`, `limit` ; dates `AAAA-MM-JJ`, journées entières en heure de Goma), `GET /users/:id`, et les actions `POST /users/:id/suspend`, `/reactivate`, `/sessions/revoke`, `/two-factor/reset`, `DELETE /users/:id/avatar` (retrait de la photo, avec un e-mail sans le motif) et `DELETE /users/:id` (suppression immédiate). Toutes demandent `{ reason }` (10 à 500 caractères) et écrivent une ligne dans `admin_audit_logs`. La suppression et la réinitialisation de la 2FA demandent une réauth récente de l'admin. Un admin ne peut agir ni sur lui-même ni sur un autre admin.
+
+## Utilisateurs : profil, photo, préférences, adresses
+
+Routes sous `/api/v1/users`, pour l'utilisateur connecté.
+
+- Profil : `GET /me` et `PATCH /me` (`{ name?, locale? }`, seule la langue `fr` est acceptée en v1). `sellerProfile` et `riderProfile` ne sont remplis que pour le rôle concerné.
+- Préférences de notifications : `GET` et `PATCH /me/notification-preferences`. Les catégories et canaux dépendent du rôle ; les promotions sont désactivées par défaut. Les e-mails et SMS de sécurité sont toujours envoyés. Les admins n'y ont pas accès.
+- Adresses, acheteurs seulement : `GET` et `POST /me/addresses`, `PATCH` et `DELETE /me/addresses/:id`, `POST /me/addresses/:id/default`. 10 adresses au plus, dont une par défaut.
+- Zone de Goma : une adresse hors de `GOMA_DELIVERY_ZONE` (`src/features/users/config/users-policy.ts`) donne `422 ADDRESS_OUTSIDE_ZONE`. Ce rectangle est approximatif : ses valeurs sont à contrôler sur une carte, et un polygone le remplacera plus tard.
+
+### Photo de profil
+
+- Envoi : `PUT /me/avatar` avec l'image en corps binaire et son `Content-Type` (`image/jpeg`, `image/png` ou `image/webp`). Pas de formulaire `multipart`. L'application convertit le HEIC en JPEG avant l'envoi. Retrait : `DELETE /me/avatar`.
+- Limites : 5 Mo, 128 × 128 pixels au moins, 40 millions de pixels au plus, 10 envois par heure.
+- L'API enregistre un WebP de 512 × 512 sans métadonnées : la position GPS de la photo disparaît.
+
+### Stockage Cloudflare R2
+
+Les photos sont dans un bucket R2 public, servi par un domaine relié au bucket (par exemple `https://cdn.swiftgoma.com`). N'y mets jamais de document privé, comme une pièce KYC.
+
+- `R2_ACCOUNT_ID` : identifiant du compte Cloudflare.
+- `R2_ACCESS_KEY_ID` et `R2_SECRET_ACCESS_KEY` : jeton d'API R2 limité à la lecture et à l'écriture des objets de ce bucket.
+- `R2_BUCKET` : nom du bucket.
+- `R2_PUBLIC_BASE_URL` : domaine public du bucket.
+
+L'API et le worker ont besoin de ces variables (le worker supprime les photos des comptes purgés). S'il en manque une, l'envoi répond `503 STORAGE_NOT_CONFIGURED` et un avertissement est logué au démarrage de l'API en production.
+
+Les photos sont mises en cache un an. Une photo supprimée de R2 peut donc rester visible à son ancienne adresse : pour la retirer tout de suite, vide le cache de cette URL dans Cloudflare.
 
 ## Rotation de la clé de chiffrement
 
