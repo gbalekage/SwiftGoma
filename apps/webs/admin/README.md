@@ -1,36 +1,64 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Espace administrateur
 
-## Getting Started
+L'application web de l'administrateur de SwiftGoma, sur `admin.swiftgoma.com`.
 
-First, run the development server:
+## Ce que l'administrateur peut faire
 
-```bash
+- Vérifier les dossiers KYC et valider ou refuser les vendeurs.
+- Gérer les catégories de produits.
+- Suivre les commandes et traiter les litiges.
+- Gérer les plans et les abonnements des vendeurs.
+- Consulter les rapports.
+
+La double authentification est obligatoire pour accéder à cet espace.
+
+## Prérequis
+
+- Node.js 24 (version indiquée dans `.nvmrc`, à la racine du dépôt).
+- L'API de `apps/api`, lancée sur `http://localhost:4000`.
+
+## Installation
+
+Depuis `apps/webs/admin` :
+
+```powershell
+npm install
+Copy-Item .env.example .env.local
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3002](http://localhost:3002) with your browser to see the result.
+L'application s'ouvre sur [http://localhost:3002](http://localhost:3002).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Variables d'environnement
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Variable                         | Obligatoire | Rôle                                                                   |
+| -------------------------------- | ----------- | ---------------------------------------------------------------------- |
+| `NEXT_PUBLIC_APP_URL`            | Oui         | Adresse de cette application, par exemple `http://localhost:3002`.     |
+| `NEXT_PUBLIC_API_URL`            | Oui         | Adresse de l'API, sans `/` final, par exemple `http://localhost:4000`. |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` | Non         | Clé publique de Cloudflare Turnstile.                                  |
 
-## Learn More
+Ces variables sont visibles dans le navigateur : n'y mets jamais de secret. Leur valeur est fixée au moment du build. Après un changement, relance `npm run dev` ou `npm run build`.
 
-To learn more about Next.js, take a look at the following resources:
+## Réglages de l'API
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+L'API reconnaît l'administrateur par l'origine de la requête. Dans `apps/api/.env`, `http://localhost:3002` doit figurer dans ces deux lignes :
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```dotenv
+CORS_ORIGINS=http://localhost:3002
+WEB_ADMIN_ORIGINS=http://localhost:3002
+```
 
-## Deploy on Vercel
+Si `CORS_ORIGINS` contient déjà d'autres origines, garde-les et sépare-les par des virgules. Redémarre ensuite l'API.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Scripts
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+| Commande               | Rôle                                               |
+| ---------------------- | -------------------------------------------------- |
+| `npm run dev`          | Lance l'application en développement, port 3002.   |
+| `npm run build`        | Construit la version de production.                |
+| `npm run start`        | Lance la version construite, port 3002.            |
+| `npm run lint`         | Vérifie le code avec ESLint.                       |
+| `npm run lint:fix`     | Corrige ce qu'ESLint peut corriger seul.           |
+| `npm run format`       | Met le code en forme avec Prettier.                |
+| `npm run format:check` | Vérifie la mise en forme sans rien modifier.       |
+| `npm run typecheck`    | Génère les types de Next.js et vérifie TypeScript. |

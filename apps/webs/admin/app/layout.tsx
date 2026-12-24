@@ -15,14 +15,6 @@ export const metadata: Metadata = {
   },
   description: "Espace d'administration de SwiftGoma.",
   applicationName: "SwiftGoma Admin",
-  openGraph: {
-    type: "website",
-    siteName: "SwiftGoma Admin",
-    locale: "fr_FR",
-  },
-  twitter: {
-    card: "summary_large_image",
-  },
   referrer: "no-referrer",
   robots: {
     index: false,
