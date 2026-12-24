@@ -72,13 +72,11 @@ function signUpRole(ctx: AuthRequestContext): UserRole {
 }
 
 async function savePendingSignUp(subject: string, name: string): Promise<void> {
+  const key = authRedisKeys.signUp(subject);
+  const ttl = AUTH_REDIS_TTL_SECONDS.otpEmail;
   const data: PendingSignUp = { name, createdAt: Date.now() };
-  await redis.set(
-    authRedisKeys.signUp(subject),
-    JSON.stringify(data),
-    "EX",
-    AUTH_REDIS_TTL_SECONDS.otpEmail,
-  );
+  const created = await redis.set(key, JSON.stringify(data), "EX", ttl, "NX");
+  if (created === null) await redis.expire(key, ttl);
 }
 
 async function readPendingSignUp(
@@ -105,6 +103,7 @@ async function issueSignUpCode(
 
   let owner: OtpOwner = { subject };
   let delivery: EmailOtpDelivery | null = null;
+  let signUpName: string | null = null;
 
   if (user) {
     if (canUseApp(user, ctx)) {
@@ -117,17 +116,19 @@ async function issueSignUpCode(
       };
     }
   } else if (pendingName) {
+    const pending = await readPendingSignUp(subject);
+    signUpName = pending?.name ?? pendingName;
     owner = { subject, intent: "sign-up" };
     delivery = {
       channel: "email",
       purpose: "email-verification",
       to: email,
-      name: pendingName,
+      name: signUpName,
     };
   }
 
   const { code, expiresInMinutes } = await issueOtp(SIGN_UP_TARGET, owner);
-  if (!user && pendingName) await savePendingSignUp(subject, pendingName);
+  if (signUpName) await savePendingSignUp(subject, signUpName);
 
   if (delivery) {
     enqueueOtpEmail(delivery, code, expiresInMinutes)

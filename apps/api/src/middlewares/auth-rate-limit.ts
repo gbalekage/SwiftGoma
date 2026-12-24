@@ -21,7 +21,15 @@ function emailKey(req: Request): string {
   return ipKey(req);
 }
 
-function userKey(req: Request, res: Response): string {
+function pendingTokenKey(req: Request): string {
+  const pendingToken: unknown = req.body?.pendingToken;
+  if (typeof pendingToken === "string" && pendingToken.trim() !== "") {
+    return `pending:${hmacHex(pendingToken.trim(), "rate-limit:pending")}`;
+  }
+  return ipKey(req);
+}
+
+export function userKey(req: Request, res: Response): string {
   const auth = res.locals.auth as AuthContext | undefined;
   return auth ? `user:${auth.userId}` : ipKey(req);
 }
@@ -89,9 +97,16 @@ export const adminUserLimit = authLimiter(
   userKey,
 );
 
+export const signedInUserLimit = authLimiter(
+  AUTH_RATE_LIMITERS.apiUser,
+  15 * MINUTE_MS,
+  300,
+  userKey,
+);
+
 export const deviceApprovalPollLimit = authLimiter(
   AUTH_RATE_LIMITERS.deviceApprovalPoll,
   5 * MINUTE_MS,
   30,
-  ipKey,
+  pendingTokenKey,
 );

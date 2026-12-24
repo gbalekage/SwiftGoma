@@ -82,6 +82,8 @@ export const env = Object.freeze({
   WEB_SELLER_ORIGINS: readList("WEB_SELLER_ORIGINS"),
   WEB_ADMIN_ORIGINS: readList("WEB_ADMIN_ORIGINS"),
   AUTH_ENCRYPTION_KEY: readString("AUTH_ENCRYPTION_KEY"),
+  AUTH_ENCRYPTION_KEY_VERSION: readInt("AUTH_ENCRYPTION_KEY_VERSION", 1),
+  AUTH_ENCRYPTION_PREVIOUS_KEYS: readList("AUTH_ENCRYPTION_PREVIOUS_KEYS"),
   GOOGLE_CLIENT_IDS: readList("GOOGLE_CLIENT_IDS"),
   APPLE_CLIENT_IDS: readList("APPLE_CLIENT_IDS"),
   APPLE_TEAM_ID: readString("APPLE_TEAM_ID", ""),
@@ -106,6 +108,50 @@ if (
 ) {
   errors.push("AUTH_ENCRYPTION_KEY must be 32 bytes encoded in base64url");
 }
+
+const MAX_KEY_VERSION = 32767;
+
+function isKeyVersion(version: number): boolean {
+  return (
+    Number.isInteger(version) && version >= 1 && version <= MAX_KEY_VERSION
+  );
+}
+
+if (!isKeyVersion(env.AUTH_ENCRYPTION_KEY_VERSION)) {
+  errors.push(
+    `AUTH_ENCRYPTION_KEY_VERSION must be an integer from 1 to ${MAX_KEY_VERSION}`,
+  );
+}
+
+const previousKeys = new Map<number, string>();
+
+env.AUTH_ENCRYPTION_PREVIOUS_KEYS.forEach((entry, index) => {
+  const label = `AUTH_ENCRYPTION_PREVIOUS_KEYS entry ${index + 1}`;
+  const match = /^(\d+):(.+)$/.exec(entry);
+  if (!match) {
+    errors.push(`${label} must use the format version:key`);
+    return;
+  }
+  const version = Number(match[1]);
+  const key = match[2]!.trim();
+  if (!isKeyVersion(version)) {
+    errors.push(
+      `${label} must have a version that is an integer from 1 to ${MAX_KEY_VERSION}`,
+    );
+  } else if (version === env.AUTH_ENCRYPTION_KEY_VERSION) {
+    errors.push(
+      `${label} has version ${version}, which is already AUTH_ENCRYPTION_KEY_VERSION`,
+    );
+  } else if (previousKeys.has(version)) {
+    errors.push(`${label} repeats version ${version}`);
+  }
+  if (Buffer.from(key, "base64url").length !== 32) {
+    errors.push(`${label} must have a key of 32 bytes encoded in base64url`);
+  }
+  if (!previousKeys.has(version)) previousKeys.set(version, key);
+});
+
+export const previousEncryptionKeys: ReadonlyMap<number, string> = previousKeys;
 
 for (const origin of [...env.WEB_SELLER_ORIGINS, ...env.WEB_ADMIN_ORIGINS]) {
   if (!env.CORS_ORIGINS.includes(origin)) {
@@ -159,7 +205,6 @@ if (errors.length > 0) {
 
 export const isProduction = env.NODE_ENV === "production";
 
-// Logged by index.ts: env.ts cannot import the logger, which imports env.ts.
 export function productionEnvWarnings(): string[] {
   if (!isProduction) return [];
   const warnings: string[] = [];

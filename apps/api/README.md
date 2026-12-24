@@ -49,9 +49,19 @@ Le téléphone n'est plus une condition de compte : tous les rôles se connecten
 - Historique : `GET /auth/security-events?cursor=&limit=` (20 par défaut, 50 au plus), réponse `{ items, nextCursor }`.
 - Admin (`/api/v1/admin`) : `GET /users` (`q`, `role`, `status`, `cursor`, `limit`), `GET /users/:id`, et les actions `POST /users/:id/suspend`, `/reactivate`, `/sessions/revoke`, `/two-factor/reset` et `DELETE /users/:id` (suppression immédiate). Toutes demandent `{ reason }` (10 à 500 caractères) et écrivent une ligne dans `admin_audit_logs`. La suppression et la réinitialisation de la 2FA demandent une réauth récente de l'admin. Un admin ne peut agir ni sur lui-même ni sur un autre admin.
 
+## Rotation de la clé de chiffrement
+
+`AUTH_ENCRYPTION_KEY` chiffre les secrets TOTP et les jetons Apple. Pour la changer sans rendre illisibles ceux déjà en base :
+
+1. Générer une nouvelle clé de 32 octets en base64url : `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"`.
+2. Mettre l'ancienne clé dans `AUTH_ENCRYPTION_PREVIOUS_KEYS` avec sa version (par exemple `1:ancienne`), la nouvelle dans `AUTH_ENCRYPTION_KEY`, et `AUTH_ENCRYPTION_KEY_VERSION=2`.
+3. Redémarrer l'API et le worker.
+4. Lancer `npm run auth:reencrypt`. Il peut être relancé sans risque.
+5. Quand il n'y a plus aucun échec, retirer l'ancienne clé de `AUTH_ENCRYPTION_PREVIOUS_KEYS` et redémarrer l'API et le worker.
+
 ## Turnstile et proxy
 
 - `TURNSTILE_SECRET_KEY` : clé secrète Cloudflare Turnstile. Vide, la vérification est désactivée (avertissement au démarrage en production).
 - Les clients web (vendeur et admin) envoient le jeton du widget dans l'en-tête `cf-turnstile-response` sur `POST /auth/sign-up`, `/auth/sign-up/resend`, `/auth/sign-in/email-otp`, `/auth/password/sign-in` et `/auth/password/reset/request`. Le mobile n'en envoie pas.
 - Erreurs : `400 TURNSTILE_REQUIRED`, `403 TURNSTILE_FAILED`, `503 TURNSTILE_UNAVAILABLE` (Cloudflare injoignable : la requête est refusée).
-- `TRUST_PROXY` : nombre de proxys devant l'API, pour que `req.ip` soit l'adresse du client (limiteurs, journaux, Turnstile). `0` en local, `1` derrière un seul proxy (Nginx ou Cloudflare seul), `2` derrière Cloudflare puis Nginx. Avec `0` en production, un avertissement est logué au démarrage.
+- `TRUST_PROXY` : nombre de proxys devant l'API, pour que `req.ip` soit l'adresse du client (limiteurs, journaux, Turnstile). `0` en local, `1` derrière un seul proxy (Nginx ou Cloudflare seul), `2` derrière Cloudflare puis Nginx. Avec `0` en production, un avertissement est logué au démarrage. Mets toujours un nombre, jamais `true` : `true` fait confiance à n'importe quel en-tête `X-Forwarded-For` envoyé par le client.

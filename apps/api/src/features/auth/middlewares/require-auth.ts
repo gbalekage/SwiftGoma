@@ -1,6 +1,7 @@
 import type { Request, RequestHandler, Response } from "express";
 import { forbidden, unauthorized } from "../../../errors/app-error.ts";
 import { logger } from "../../../lib/logger.ts";
+import { signedInUserLimit } from "../../../middlewares/auth-rate-limit.ts";
 import { CLIENT_ALLOWED_ROLES } from "../config/auth-policy.ts";
 import type { AuthClient, AuthContext } from "../types.ts";
 import { accountPendingDeletion } from "../utils/account-errors.ts";
@@ -70,7 +71,10 @@ async function authenticate(
 
 export function requireAuth(options: RequireAuthOptions = {}): RequestHandler {
   return (req, res, next) => {
-    authenticate(req, res, options).then(() => next(), next);
+    authenticate(req, res, options).then(
+      () => signedInUserLimit(req, res, next),
+      next,
+    );
   };
 }
 
